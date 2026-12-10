@@ -1025,6 +1025,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iCompleted = findCol(['completed'], -1);
   const iCompAt = findCol(['completed at'], -1);
   const iRunId = findCol(['run id'], -1);
+  const iRunTrigger = findCol(['run time', 'run schedule', 'schedule', 'trigger'], -1);
   const iTs = findCol(['assigned at', 'timestamp', 'date'], 4);
 
   let count = 0;
@@ -1041,8 +1042,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
       (ownerLookup && a.name.toLowerCase() === ownerLookup)
     );
     const wfStr = cleanStr(r[iWf]).toLowerCase();
-    const wfCat = (wfStr.includes('qc') || wfStr.includes('quality')) ? 'QC'
-      : wfStr.includes('intake') ? 'Intake' : 'Data Entry';
+    const wfCat = (wfStr.includes('qc') || wfStr.includes('quality')) ? 'QC' : 'Data Entry';
     const accStatus = cleanStr(r[iStatus]) || 'Tracked';
     const compStatusStr = iCompStatus >= 0 ? cleanStr(r[iCompStatus]) : '';
     const compFlagStr = iCompleted >= 0 ? cleanStr(r[iCompleted]).toLowerCase() : '';
@@ -1059,6 +1059,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
       completed: isCompleted,
       completedAt: iCompAt >= 0 ? cleanStr(r[iCompAt]) : '',
       runId: iRunId >= 0 ? cleanStr(r[iRunId]) : '',
+      runTrigger: iRunTrigger >= 0 ? cleanStr(r[iRunTrigger]) : '',
       fromTrackerFile: true
     };
     count++;
@@ -1497,6 +1498,7 @@ function runAssignmentEngine() {
       ownerName: w.associate.name,
       workflow: c.workflowCategory,
       runId: state.runId,
+      runTrigger: trigger,
       assignedAt: runTs,
       accepted: false,
       acceptanceStatus: allocLabel,
@@ -2188,6 +2190,7 @@ function exportMasterTrackerWorkbook() {
       'Study ID': raw.studyId || '',
       'Product': raw.product || '',
       'Run ID': mt.runId || state.runId || '',
+      'Run Time / Schedule': mt.runTrigger || document.getElementById('ctrlRunTrigger')?.value || '',
       'Rule Version': state.rules?.ruleVersion || 'v2.4',
       'Assigned At': mt.assignedAt || '',
       'Accepted At': mt.acceptedAt || '',
