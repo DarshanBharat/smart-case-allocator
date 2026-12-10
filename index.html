@@ -2791,6 +2791,19 @@ function applyWorkbenchPreset(p) {
   renderAll();
 }
 
+function preserveFocusRender(inputId, renderFn) {
+  const prev = document.getElementById(inputId);
+  const pos = prev ? prev.selectionStart : null;
+  renderFn();
+  const next = document.getElementById(inputId);
+  if (next) {
+    next.focus({ preventScroll: true });
+    if (pos !== null && typeof next.setSelectionRange === 'function') {
+      try { next.setSelectionRange(pos, pos); } catch (e) {}
+    }
+  }
+}
+
 function renderWorkbench(el) {
   if (!hasWorklist()) { renderNeedsWorklistCard(el, 'Assignment Workbench'); return; }
   const f = state.workbenchFilter;
@@ -2825,7 +2838,7 @@ function renderWorkbench(el) {
             <button onclick="state.workbenchFilter.workflow='Data Entry'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>Data Entry</button>
             <button onclick="state.workbenchFilter.workflow='QC'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
           </div>
-          <input type="text" value="${escHtml(f.search)}" oninput="state.workbenchFilter.search=this.value; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
+          <input id="wbSearchInput" type="text" value="${escHtml(f.search)}" oninput="state.workbenchFilter.search=this.value; preserveFocusRender('wbSearchInput', ()=>renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent')))"
                  placeholder="Search case, study, product, associate..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-56">
           <select onchange="state.workbenchFilter.owner=this.value; state.selectedWorkbenchIds.clear(); renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-[190px]">
             <option value="ALL">All Owners</option>
@@ -2895,7 +2908,7 @@ function renderWorkbench(el) {
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
             <div class="lg:col-span-2 space-y-2.5">
-              <textarea rows="2" oninput="state.workbenchFilter.pastedList=this.value; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" placeholder="Paste Study/Protocol IDs or Case IDs (comma or newline separated)..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 font-mono text-xs bg-white">${escHtml(f.pastedList || '')}</textarea>
+              <textarea id="wbPastedInput" rows="2" oninput="state.workbenchFilter.pastedList=this.value; preserveFocusRender('wbPastedInput', ()=>renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent')))" placeholder="Paste Study/Protocol IDs or Case IDs (comma or newline separated)..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 font-mono text-xs bg-white">${escHtml(f.pastedList || '')}</textarea>
               <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <select onchange="state.workbenchFilter.reportType=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Report Type: All</option>${uniq(c=>c.reportType).map(v=>`<option value="${escHtml(v)}" ${f.reportType===v?'selected':''}>${escHtml(v)}</option>`).join('')}</select>
                 <select onchange="state.workbenchFilter.clinicalClass=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Class: All</option>${uniq(c=>c.clinicalClass||'(blank)').map(v=>`<option value="${escHtml(v)}" ${f.clinicalClass===v?'selected':''}>${escHtml(v)}</option>`).join('')}</select>
@@ -3092,7 +3105,7 @@ function renderCapacityView(el) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex flex-wrap items-center gap-2">
-          <input type="text" value="${escHtml(f.search)}" oninput="state.capFilter.search=this.value; renderCapacityView(document.getElementById('slotCapacity')||document.getElementById('mainContent'))" placeholder="Search associate, employee #, lead..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
+          <input id="capSearchInput" type="text" value="${escHtml(f.search)}" oninput="state.capFilter.search=this.value; preserveFocusRender('capSearchInput', ()=>renderCapacityView(document.getElementById('slotCapacity')||document.getElementById('mainContent')))" placeholder="Search associate, employee #, lead..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
           <select onchange="state.capFilter.teamLead=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Leads</option>${leads.map(l=>`<option value="${escHtml(l)}" ${f.teamLead===l?'selected':''}>${escHtml(l)}</option>`).join('')}</select>
           <select onchange="state.capFilter.role=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Workflows</option><option value="Data Entry" ${f.role==='Data Entry'?'selected':''}>Data Entry</option><option value="QC" ${f.role==='QC'?'selected':''}>QC</option><option value="Intake" ${f.role==='Intake'?'selected':''}>Intake</option></select>
           <select onchange="state.capFilter.cert=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Certifications</option>${certs.map(c=>`<option value="${escHtml(c)}" ${f.cert===c?'selected':''}>${escHtml(c)}</option>`).join('')}</select>
@@ -3219,7 +3232,7 @@ function renderAssociateSummary(el) {
               <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium tabular-nums">${deActive.length} of ${deActiveAll.length}</span>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <input type="text" value="${escHtml(rf.search)}" oninput="state.releaseFilter.search=this.value; renderAssociateSummary(document.getElementById('slotSummary')||document.getElementById('mainContent'))" placeholder="Search case, study, owner..." class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 w-48">
+              <input id="relSearchInput" type="text" value="${escHtml(rf.search)}" oninput="state.releaseFilter.search=this.value; preserveFocusRender('relSearchInput', ()=>renderAssociateSummary(document.getElementById('slotSummary')||document.getElementById('mainContent')))" placeholder="Search case, study, owner..." class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 w-48">
               <select onchange="state.releaseFilter.owner=this.value; renderAssociateSummary(document.getElementById('slotSummary')||document.getElementById('mainContent'))" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-[180px]">
                 <option value="ALL">All DE Owners</option>
                 ${relOwners.map(o => `<option value="${escHtml(o)}" ${rf.owner===o?'selected':''}>${escHtml(o)}</option>`).join('')}
@@ -3280,7 +3293,7 @@ function renderAuditView(el) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2">
-          <input type="text" value="${escHtml(f.search)}" oninput="state.auditFilter.search=this.value; renderAuditView(document.getElementById('slotAudit')||document.getElementById('mainContent'))" placeholder="Filter audit log..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
+          <input id="audSearchInput" type="text" value="${escHtml(f.search)}" oninput="state.auditFilter.search=this.value; preserveFocusRender('audSearchInput', ()=>renderAuditView(document.getElementById('slotAudit')||document.getElementById('mainContent')))" placeholder="Filter audit log..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
           <select onchange="state.auditFilter.action=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Actions</option>${actions.map(ac=>`<option value="${escHtml(ac)}" ${f.action===ac?'selected':''}>${escHtml(ac)}</option>`).join('')}</select>
         </div>
         <div class="flex items-center gap-2">
