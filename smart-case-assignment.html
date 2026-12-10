@@ -1366,6 +1366,21 @@ function runAssignmentEngine() {
     }
   });
 
+  // Step 3 / Step 7 Reconciliation: if a tracked case moved to a new workflow stage in today's ARGUS Worklist (e.g. DE -> QC),
+  // release its old tracker entry so the previous owner regains capacity immediately before today's allocation.
+  for (const raw of state.rawCases) {
+    const mt = state.masterTracker[raw.caseId];
+    if (!mt) continue;
+    const wfLow = (raw.workflowState || '').toLowerCase();
+    const currentWf = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC'
+      : wfLow.includes('intake') ? 'Intake'
+      : wfLow.includes('data entry') ? 'Data Entry' : null;
+    if (currentWf && mt.workflow && mt.workflow !== currentWf) {
+      logAudit({ action: 'CASE_RELEASED', caseId: raw.caseId, oldOwner: `${mt.ownerName} (${mt.workflow})`, newOwner: `${currentWf} Queue`, reason: `Workflow advanced in ARGUS Worklist (${mt.workflow} → ${currentWf})` });
+      delete state.masterTracker[raw.caseId];
+    }
+  }
+
   const simulatedLoad = computeActiveWorkloadMap();
 
   for (const raw of state.rawCases) {
