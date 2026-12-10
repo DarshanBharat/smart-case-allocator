@@ -595,23 +595,104 @@ function getMinTenureP1() { return parseFloat(document.getElementById('ctrlMinTe
 function getActiveTeamLead() { return document.getElementById('ctrlTeamLead')?.value || 'Team Lead'; }
 
 // ----------------------------------------------------------------------------
-// SESSION PERSISTENCE (localStorage)
+// SESSION PERSISTENCE (IndexedDB + localStorage fallback)
 // ----------------------------------------------------------------------------
-function saveSession() {
-  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-  const el = document.getElementById('lblSaveStatus');
-  if (el) el.textContent = (hasMaster() || hasWorklist()) ? 'Session: Active' : 'Session: Empty';
+const IDB_NAME = 'SmartCaseAllocatorDB';
+const IDB_STORE = 'session';
+const IDB_KEY = 'current';
+
+function openSessionDB() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('No IndexedDB')); return; }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
 }
 
-function restoreSession() {
+async function idbSaveSession(payload) {
+  const db = await openSessionDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(payload, IDB_KEY);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+
+async function idbLoadSession() {
+  const db = await openSessionDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+    req.onsuccess = () => { db.close(); resolve(req.result || null); };
+    req.onerror = () => { db.close(); reject(req.error); };
+  });
+}
+
+async function idbClearSession() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return false;
-    const p = JSON.parse(raw);
+    const db = await openSessionDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(IDB_KEY);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  } catch (e) {}
+}
+
+function saveSession() {
+  const el = document.getElementById('lblSaveStatus');
+  if (!hasMaster() && !hasWorklist()) {
+    idbClearSession();
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    if (el) el.textContent = 'Session: Empty';
+    return;
+  }
+  const payload = {
+    masterFileName: state.masterFileName,
+    worklistFileName: state.worklistFileName,
+    targetWorkflow: state.targetWorkflow,
+    activeView: state.activeView,
+    targets: state.targets,
+    rules: state.rules,
+    associates: state.associates,
+    rawCases: state.rawCases,
+    dedicatedRules: state.dedicatedRules,
+    masterTracker: state.masterTracker,
+    auditLog: state.auditLog,
+    savedAt: new Date().toISOString()
+  };
+  idbSaveSession(payload).then(() => {
+    if (el) el.textContent = 'Session: Saved';
+  }).catch(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      if (el) el.textContent = 'Session: Saved';
+    } catch (e) {
+      if (el) el.textContent = 'Session: Active';
+    }
+  });
+}
+
+async function restoreSession() {
+  try {
+    let p = null;
+    try { p = await idbLoadSession(); } catch (e) {}
+    if (!p) {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) p = JSON.parse(raw);
+    }
     if (!p || (!p.associates?.length && !p.rawCases?.length)) return false;
     state.masterFileName = p.masterFileName || '';
     state.worklistFileName = p.worklistFileName || '';
     state.targetWorkflow = p.targetWorkflow || 'Data Entry';
+    if (p.activeView) state.activeView = p.activeView;
     if (p.targets) state.targets = p.targets;
     if (p.rules) state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
     state.associates = p.associates || [];
@@ -619,6 +700,8 @@ function restoreSession() {
     state.dedicatedRules = p.dedicatedRules || [];
     state.masterTracker = p.masterTracker || {};
     state.auditLog = p.auditLog || [];
+    const el = document.getElementById('lblSaveStatus');
+    if (el) el.textContent = 'Session: Saved';
     return true;
   } catch { return false; }
 }
@@ -1897,12 +1980,15 @@ function copyPrioritizationText() {
 function triggerDownload(content, filename, mime) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type: mime })); a.download = filename; a.click(); URL.revokeObjectURL(a.href); }
 
 function clearAllData() {
-  localStorage.removeItem(STORAGE_KEY);
+  idbClearSession();
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   Object.assign(state, {
     associates: [], rawCases: [], evaluatedCases: [], excludedCases: [], exceptions: [],
     masterTracker: {}, dedicatedRules: [], auditLog: [], masterFileName: '', worklistFileName: '',
     rawWorklistGrid: null, runId: '', selectedCaseId: null, reassignOwnerId: '', lastNotificationPreview: null, podLeadFilter: 'ALL'
   });
+  const el = document.getElementById('lblSaveStatus');
+  if (el) el.textContent = 'Session: Empty';
   document.getElementById('columnMapperSection')?.classList.add('hidden');
   document.getElementById('columnMappingFeedback')?.classList.add('hidden');
   populateTeamLeadDropdowns();
@@ -3044,11 +3130,19 @@ function renderAll() {
   }
 }
 
-// Boot: always start fresh on page load / refresh
-try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-populateTeamLeadDropdowns();
-updateMetaTargetUI();
-renderAll();
+// Boot: restore saved workbooks & allocations across page refresh
+(async function bootApp() {
+  const restored = await restoreSession();
+  populateTeamLeadDropdowns();
+  updateMetaTargetUI();
+  updateSourceIndicators();
+  if (restored && hasMaster() && hasWorklist()) {
+    runAssignmentEngine();
+    showToast('Restored saved workbooks & session', 'emerald');
+  } else {
+    renderAll();
+  }
+})();
 </script>
 </body>
 </html>
