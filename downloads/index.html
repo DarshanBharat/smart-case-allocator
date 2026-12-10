@@ -113,9 +113,9 @@
                   <div class="text-[11px] font-mono text-slate-400">ARGUS_Worklist_Demo.xlsx</div>
                 </div>
               </div>
-              <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">120 Cases</span>
+              <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">500 Cases</span>
             </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Pre-populated large daily ARGUS export with 78 Data Entry cases (24 P1, 26 P2 incl. missing data, 28 P3), 27 QC workflow cases, and 15 excluded cases covering every Step 2 screening rule.</p>
+            <p class="text-xs text-slate-500 leading-relaxed">Pre-populated 500-case ARGUS worklist export with 340 Data Entry cases (100 P1, 110 P2 incl. missing data, 130 P3), 130 QC workflow cases, and 30 out-of-scope records for full end-to-end testing.</p>
           </div>
           <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
             <span class="text-[11px] text-slate-400">Sheet: <code class="text-slate-600">ARGUS_Worklist</code></span>
@@ -267,8 +267,8 @@ function downloadDemoWorklist() {
   const rows = [];
   let seq = 1001;
 
-  // 1. 78 In-Scope Data Entry Cases (24 P1, 26 P2, 28 P3)
-  for (let i = 0; i < 78; i++) {
+  // 1. 340 In-Scope Data Entry Cases (100 P1, 110 P2, 130 P3)
+  for (let i = 0; i < 340; i++) {
     const cid = `ARG-2026-${seq++}`;
     const rt = reportTypes[i % reportTypes.length];
     const prod = products[i % products.length];
@@ -277,14 +277,14 @@ function downloadDemoWorklist() {
     let study = studies[i % studies.length];
     let partner = i % 5 === 0 ? 'CRO' : 'Internal';
     let ref = '';
-    if (i % 13 === 4) { partner = 'Licensed Partner'; ref = `Hansoh-2026-${String(100 + i)}`; }
+    if (i % 17 === 4) { partner = 'Licensed Partner'; ref = `Hansoh-2026-${String(100 + i)}`; }
 
     let regD = 8, kpiD = 6, serious = 'Non-Serious', fatal = 'No', susar = 'No', susarDay = 0, fu = 'No', sp = 'No';
     let caus = causalities[i % causalities.length];
-    let tag = i % 5 === 0 ? dedTags[i % dedTags.length] : '';
+    let tag = i % 7 === 0 ? dedTags[i % dedTags.length] : '';
     let owner = '', acc = 'Unassigned';
 
-    if (i < 24) {
+    if (i < 100) {
       serious = 'Serious';
       const p1Type = i % 8;
       if (p1Type === 0) { regD = -(1 + (i % 3)); kpiD = -1; }
@@ -296,13 +296,12 @@ function downloadDemoWorklist() {
       else if (p1Type === 6) { regD = 1 + (i % 2); kpiD = 1; }
       else { regD = 3; kpiD = (i % 2 === 0 ? -1 : 0); }
       if (i < 4) { owner = preOwners[i]; acc = i % 2 === 0 ? 'Accepted' : 'Pending'; }
-    } else if (i < 50) {
+    } else if (i < 210) {
       serious = i % 2 === 0 ? 'Serious' : 'Non-Serious';
-      if (i >= 47) {
-        study = i === 47 ? '' : study;
-        serious = i === 48 ? '' : serious;
-        regD = i === 49 ? null : 6;
-        kpiD = i === 49 ? null : 5;
+      if (i >= 205) {
+        if (i === 205 || i === 206) study = '';
+        if (i === 207 || i === 208) serious = '';
+        if (i === 209) { regD = null; kpiD = null; } else { regD = 6; kpiD = 5; }
       } else if (i % 3 === 0) { regD = 4; kpiD = 1; }
       else if (i % 3 === 1) { regD = 4; kpiD = 2; }
       else { regD = 3 + (i % 2); kpiD = 3; }
@@ -319,9 +318,9 @@ function downloadDemoWorklist() {
     ]);
   }
 
-  // 2. 27 In-Scope QC Cases (9 P1, 9 P2, 9 P3)
+  // 2. 130 In-Scope QC Cases (40 P1, 45 P2, 45 P3)
   let qcSeq = 2001;
-  for (let i = 0; i < 27; i++) {
+  for (let i = 0; i < 130; i++) {
     const cid = `ARG-2026-${qcSeq++}`;
     const rt = reportTypes[i % reportTypes.length];
     const prod = products[(i + 2) % products.length];
@@ -330,24 +329,24 @@ function downloadDemoWorklist() {
     const study = studies[(i + 1) % studies.length];
     const partner = i % 4 === 0 ? 'CRO' : 'Internal';
     const caus = causalities[i % causalities.length];
-    const tag = i % 6 === 0 ? dedTags[i % dedTags.length] : '';
+    const tag = i % 8 === 0 ? dedTags[i % dedTags.length] : '';
     let regD = 8, kpiD = 6, serious = 'Non-Serious', fatal = 'No', susar = 'No', susarDay = 0, fu = 'No', sp = 'No';
 
-    if (i < 9) {
+    if (i < 40) {
       serious = 'Serious';
       regD = i % 3 === 0 ? -1 : i % 3 === 1 ? 0 : 2;
       kpiD = i % 2 === 0 ? 0 : 1;
-      if (i === 1) fatal = 'Yes';
-      if (i === 2 || i === 5) { susar = 'Yes'; susarDay = 6; }
-      if (i === 4) sp = 'Yes';
-      if (i === 7) fu = 'Yes';
-    } else if (i < 18) {
+      if (i % 7 === 1) fatal = 'Yes';
+      if (i % 5 === 2) { susar = 'Yes'; susarDay = 5 + (i % 3); }
+      if (i % 6 === 4) sp = 'Yes';
+      if (i % 8 === 7) fu = 'Yes';
+    } else if (i < 85) {
       serious = i % 2 === 0 ? 'Serious' : 'Non-Serious';
       regD = 3 + (i % 2);
       kpiD = 1 + (i % 2);
     } else {
-      regD = 6 + (i % 9);
-      kpiD = 5 + (i % 7);
+      regD = 6 + (i % 10);
+      kpiD = 5 + (i % 8);
     }
 
     rows.push([
@@ -357,24 +356,27 @@ function downloadDemoWorklist() {
     ]);
   }
 
-  // 3. 15 Out-of-Scope / Excluded Cases (3 per Step 2 exclusion rule)
-  rows.push(
-    ['ARG-2026-9001','Spontaneous','Trelegy Ellipta','','Data Entry Standard','GSK-POST-001','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9002','Literature','Nucala (mepolizumab)','','Data Entry Standard','GSK-LIT-2026','Internal','',offsetDate(3),offsetDate(2),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    ['ARG-2026-9003','Spontaneous','Shingrix (Zoster Vaccine)','','Data Entry Bolus','GSK-POST-014','Internal','',offsetDate(1),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    ['ARG-2026-9004','Clinical Trial','ViiV Tivicay 50mg','RXCT','Data Entry Standard','GSK-HIV-204111','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    ['ARG-2026-9005','Clinical Trial EDC','ViiV Dovato 50/300mg','RXCT','Data Entry Standard','GSK-HIV-208944','CRO','',offsetDate(4),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9006','PMS','ViiV Cabenuva','RXCT','Data Entry Bolus','GSK-HIV-211302','Internal','',offsetDate(5),offsetDate(3),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    ['ARG-2026-9007','Clinical Trial','Nucala (mepolizumab)','Non-Interventional','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(4),offsetDate(3),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    ['ARG-2026-9008','PMS','Benlysta (belimumab)','E2B Spontaneous','Data Entry Standard','GSK-IMM-208112','Internal','',offsetDate(3),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9009','Clinical Trial','Trelegy Ellipta','Observational','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(6),offsetDate(4),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    ['ARG-2026-9010','Clinical Trial EDC','Benlysta (belimumab)','RXCT','Data Entry Standard','GSK-PSP-2026-09','Internal','',offsetDate(3),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9011','PMS','Nucala (mepolizumab)','RXCT','Data Entry Standard','GSK-REMS-4012','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    ['ARG-2026-9012','Clinical Trial','Shingrix (Zoster Vaccine)','VXCT','Data Entry Standard','Market Research 2026','Internal','',offsetDate(5),offsetDate(4),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    ['ARG-2026-9013','Clinical Trial','Arexvy (RSV Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Health Authority','',offsetDate(1),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    ['ARG-2026-9014','Clinical Trial EDC','Jemperli (dostarlimab)','RXCT','Data Entry Standard','GSK-ONC-214820','Licensed Partner','Partner-EU-991',offsetDate(2),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9015','PMS','Blenrep (belantamab)','RXCT','Data Entry Bolus','GSK-HEM-209628','Health Authority','',offsetDate(0),offsetDate(0),'Serious','No','No',0,'No','No','Related','','','Unassigned']
-  );
+  // 3. 30 Out-of-Scope Cases (total = 500 cases)
+  const exclTemplates = [
+    ['Spontaneous','Trelegy Ellipta','','Data Entry Standard','GSK-POST-001','Internal',''],
+    ['Literature','Nucala (mepolizumab)','','Data Entry Standard','GSK-LIT-2026','Internal',''],
+    ['Clinical Trial','ViiV Tivicay 50mg','RXCT','Data Entry Standard','GSK-HIV-204111','Internal',''],
+    ['Clinical Trial EDC','ViiV Dovato 50/300mg','RXCT','Data Entry Bolus','GSK-HIV-208944','CRO',''],
+    ['Clinical Trial','Nucala (mepolizumab)','Non-Interventional','Data Entry Standard','GSK-RSP-212041','Internal',''],
+    ['PMS','Benlysta (belimumab)','E2B Spontaneous','Data Entry Standard','GSK-IMM-208112','Internal',''],
+    ['Clinical Trial EDC','Benlysta (belimumab)','RXCT','Data Entry Standard','GSK-PSP-2026-09','Internal',''],
+    ['PMS','Nucala (mepolizumab)','RXCT','Data Entry Standard','GSK-REMS-4012','Internal',''],
+    ['Clinical Trial','Arexvy (RSV Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Health Authority',''],
+    ['Clinical Trial EDC','Jemperli (dostarlimab)','RXCT','Data Entry Standard','GSK-ONC-214820','Licensed Partner','Partner-EU-991']
+  ];
+  for (let i = 0; i < 30; i++) {
+    const t = exclTemplates[i % exclTemplates.length];
+    rows.push([
+      `ARG-2026-${9001 + i}`, t[0], t[1], t[2], t[3], t[4], t[5], t[6],
+      offsetDate(1 + (i % 5)), offsetDate(1 + (i % 4)),
+      i % 2 === 0 ? 'Serious' : 'Non-Serious', 'No', 'No', 0, 'No', 'No', 'Possibly Related', '', '', 'Unassigned'
+    ]);
+  }
 
   const ws = XLSX.utils.aoa_to_sheet([WORKLIST_HEADERS, ...rows]);
   ws['!cols'] = WORKLIST_COLS;

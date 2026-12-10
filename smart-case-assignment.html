@@ -537,7 +537,7 @@ function cleanStr(v) {
 }
 function titleCase(str) { const s = cleanStr(str); return s ? s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : ''; }
 function escHtml(str) { return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m])); }
-function fmtCases(n) { const v = Number(n || 0); return `${Number.isInteger(v) ? v : v.toFixed(2)} ${Math.abs(v - 1) < 0.005 ? 'case' : 'cases'}`; }
+function fmtCases(n) { const v = Math.round(Number(n || 0)); return `${v} ${v === 1 ? 'case' : 'cases'}`; }
 
 function normalizeStatus(s) {
   const v = cleanStr(s).toLowerCase();
@@ -989,7 +989,7 @@ function getProratedCapacity(assoc) {
   const stdMin = getStdMinutes();
   const baseTarget = stdMin >= 480 ? state.targets[assoc.workflowCategory].target480 : state.targets[assoc.workflowCategory].target450;
   if (assoc.status === 'Long Leave' || assoc.status === 'Attrited' || assoc.unplannedLeave) return 0;
-  return Number(((baseTarget * assoc.availableMinutes) / stdMin).toFixed(2));
+  return Math.round((baseTarget * assoc.availableMinutes) / stdMin);
 }
 
 function computeCaseWeight(c) {
@@ -1305,7 +1305,7 @@ function runAssignmentEngine() {
 // CASE SLIDE-OVER DRAWER & CTRL+K COMMAND PALETTE
 // ----------------------------------------------------------------------------
 function openCaseDrawer(caseId) {
-  const all = [...state.evaluatedCases, ...state.excludedCases];
+  const all = state.evaluatedCases;
   const c = all.find(x => x.caseId === caseId);
   if (!c) return;
   state.drawerCaseId = caseId;
@@ -1693,8 +1693,8 @@ function downloadDemoWorklist() {
   const rows = [];
   let seq = 1001;
 
-  // 1. 78 In-Scope Data Entry Cases (24 P1, 26 P2, 28 P3)
-  for (let i = 0; i < 78; i++) {
+  // 1. 340 In-Scope Data Entry Cases (100 P1, 110 P2, 130 P3)
+  for (let i = 0; i < 340; i++) {
     const cid = `ARG-2026-${seq++}`;
     const rt = reportTypes[i % reportTypes.length];
     const prod = products[i % products.length];
@@ -1703,34 +1703,33 @@ function downloadDemoWorklist() {
     let study = studies[i % studies.length];
     let partner = i % 5 === 0 ? 'CRO' : 'Internal';
     let ref = '';
-    if (i % 13 === 4) { partner = 'Licensed Partner'; ref = `Hansoh-2026-${String(100 + i)}`; }
+    if (i % 17 === 4) { partner = 'Licensed Partner'; ref = `Hansoh-2026-${String(100 + i)}`; }
 
     let regD = 8, kpiD = 6, serious = 'Non-Serious', fatal = 'No', susar = 'No', susarDay = 0, fu = 'No', sp = 'No';
     let caus = causalities[i % causalities.length];
-    let tag = i % 5 === 0 ? dedTags[i % dedTags.length] : '';
+    let tag = i % 7 === 0 ? dedTags[i % dedTags.length] : '';
     let owner = '', acc = 'Unassigned';
 
-    if (i < 24) {
+    if (i < 100) {
       // P1 Critical across all tie-break rules
       serious = 'Serious';
       const p1Type = i % 8;
-      if (p1Type === 0) { regD = -(1 + (i % 3)); kpiD = -1; }                 // Reg Overdue
-      else if (p1Type === 1) { regD = 0; kpiD = 0; }                           // Reg Due Today
-      else if (p1Type === 2) { regD = 1; kpiD = 1; fatal = 'Yes'; }            // Fatal
-      else if (p1Type === 3) { regD = 2; kpiD = 1; susar = 'Yes'; susarDay = 5 + (i % 4); } // SUSAR >= Day 5
-      else if (p1Type === 4) { regD = 2; kpiD = 2; sp = 'Yes'; }               // Sponsor Priority
-      else if (p1Type === 5) { regD = 3; kpiD = 2; fu = 'Yes'; }               // Follow-up Pending
-      else if (p1Type === 6) { regD = 1 + (i % 2); kpiD = 1; }                 // Reg <= 2d
-      else { regD = 3; kpiD = (i % 2 === 0 ? -1 : 0); }                        // KPI Overdue / Today
+      if (p1Type === 0) { regD = -(1 + (i % 3)); kpiD = -1; }
+      else if (p1Type === 1) { regD = 0; kpiD = 0; }
+      else if (p1Type === 2) { regD = 1; kpiD = 1; fatal = 'Yes'; }
+      else if (p1Type === 3) { regD = 2; kpiD = 1; susar = 'Yes'; susarDay = 5 + (i % 4); }
+      else if (p1Type === 4) { regD = 2; kpiD = 2; sp = 'Yes'; }
+      else if (p1Type === 5) { regD = 3; kpiD = 2; fu = 'Yes'; }
+      else if (p1Type === 6) { regD = 1 + (i % 2); kpiD = 1; }
+      else { regD = 3; kpiD = (i % 2 === 0 ? -1 : 0); }
       if (i < 4 && preOwners[i]) { owner = preOwners[i]; acc = i % 2 === 0 ? 'Accepted' : 'Pending'; }
-    } else if (i < 50) {
-      // P2 Medium (KPI 1d/2d, Reg 3-4d, plus 3 Missing Data cases)
+    } else if (i < 210) {
+      // P2 Medium (KPI 1d/2d, Reg 3-4d, plus 5 Missing Data cases)
       serious = i % 2 === 0 ? 'Serious' : 'Non-Serious';
-      if (i >= 47) {
-        study = i === 47 ? '' : study;
-        serious = i === 48 ? '' : serious;
-        regD = i === 49 ? null : 6;
-        kpiD = i === 49 ? null : 5;
+      if (i >= 205) {
+        if (i === 205 || i === 206) study = '';
+        if (i === 207 || i === 208) serious = '';
+        if (i === 209) { regD = null; kpiD = null; } else { regD = 6; kpiD = 5; }
       } else if (i % 3 === 0) { regD = 4; kpiD = 1; }
       else if (i % 3 === 1) { regD = 4; kpiD = 2; }
       else { regD = 3 + (i % 2); kpiD = 3; }
@@ -1748,9 +1747,9 @@ function downloadDemoWorklist() {
     ]);
   }
 
-  // 2. 27 In-Scope QC Cases (9 P1, 9 P2, 9 P3)
+  // 2. 130 In-Scope QC Cases (40 P1, 45 P2, 45 P3)
   let qcSeq = 2001;
-  for (let i = 0; i < 27; i++) {
+  for (let i = 0; i < 130; i++) {
     const cid = `ARG-2026-${qcSeq++}`;
     const rt = reportTypes[i % reportTypes.length];
     const prod = products[(i + 2) % products.length];
@@ -1759,24 +1758,24 @@ function downloadDemoWorklist() {
     const study = studies[(i + 1) % studies.length];
     const partner = i % 4 === 0 ? 'CRO' : 'Internal';
     const caus = causalities[i % causalities.length];
-    const tag = i % 6 === 0 ? dedTags[i % dedTags.length] : '';
+    const tag = i % 8 === 0 ? dedTags[i % dedTags.length] : '';
     let regD = 8, kpiD = 6, serious = 'Non-Serious', fatal = 'No', susar = 'No', susarDay = 0, fu = 'No', sp = 'No';
 
-    if (i < 9) {
+    if (i < 40) {
       serious = 'Serious';
       regD = i % 3 === 0 ? -1 : i % 3 === 1 ? 0 : 2;
       kpiD = i % 2 === 0 ? 0 : 1;
-      if (i === 1) fatal = 'Yes';
-      if (i === 2 || i === 5) { susar = 'Yes'; susarDay = 6; }
-      if (i === 4) sp = 'Yes';
-      if (i === 7) fu = 'Yes';
-    } else if (i < 18) {
+      if (i % 7 === 1) fatal = 'Yes';
+      if (i % 5 === 2) { susar = 'Yes'; susarDay = 5 + (i % 3); }
+      if (i % 6 === 4) sp = 'Yes';
+      if (i % 8 === 7) fu = 'Yes';
+    } else if (i < 85) {
       serious = i % 2 === 0 ? 'Serious' : 'Non-Serious';
       regD = 3 + (i % 2);
       kpiD = 1 + (i % 2);
     } else {
-      regD = 6 + (i % 9);
-      kpiD = 5 + (i % 7);
+      regD = 6 + (i % 10);
+      kpiD = 5 + (i % 8);
     }
 
     rows.push([
@@ -1786,30 +1785,27 @@ function downloadDemoWorklist() {
     ]);
   }
 
-  // 3. 15 Out-of-Scope / Excluded Cases (3 per Step 2 exclusion rule)
-  const excludedSamples = [
-    // Step 2.1 Excluded Report Type
-    ['ARG-2026-9001','Spontaneous','Trelegy Ellipta','','Data Entry Standard','GSK-POST-001','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9002','Literature','Nucala (mepolizumab)','','Data Entry Standard','GSK-LIT-2026','Internal','',offsetDate(3),offsetDate(2),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    ['ARG-2026-9003','Spontaneous','Shingrix (Zoster Vaccine)','','Data Entry Bolus','GSK-POST-014','Internal','',offsetDate(1),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    // Step 2.2 Excluded Product (ViiV)
-    ['ARG-2026-9004','Clinical Trial','ViiV Tivicay 50mg','RXCT','Data Entry Standard','GSK-HIV-204111','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    ['ARG-2026-9005','Clinical Trial EDC','ViiV Dovato 50/300mg','RXCT','Data Entry Standard','GSK-HIV-208944','CRO','',offsetDate(4),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9006','PMS','ViiV Cabenuva','RXCT','Data Entry Bolus','GSK-HIV-211302','Internal','',offsetDate(5),offsetDate(3),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    // Step 2.3 Excluded Clinical Class
-    ['ARG-2026-9007','Clinical Trial','Nucala (mepolizumab)','Non-Interventional','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(4),offsetDate(3),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    ['ARG-2026-9008','PMS','Benlysta (belimumab)','E2B Spontaneous','Data Entry Standard','GSK-IMM-208112','Internal','',offsetDate(3),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9009','Clinical Trial','Trelegy Ellipta','Observational','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(6),offsetDate(4),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    // Step 2.5 Excluded Study
-    ['ARG-2026-9010','Clinical Trial EDC','Benlysta (belimumab)','RXCT','Data Entry Standard','GSK-PSP-2026-09','Internal','',offsetDate(3),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9011','PMS','Nucala (mepolizumab)','RXCT','Data Entry Standard','GSK-REMS-4012','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    ['ARG-2026-9012','Clinical Trial','Shingrix (Zoster Vaccine)','VXCT','Data Entry Standard','Market Research 2026','Internal','',offsetDate(5),offsetDate(4),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
-    // Step 2.6 Excluded E2B Partner
-    ['ARG-2026-9013','Clinical Trial','Arexvy (RSV Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Health Authority','',offsetDate(1),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
-    ['ARG-2026-9014','Clinical Trial EDC','Jemperli (dostarlimab)','RXCT','Data Entry Standard','GSK-ONC-214820','Licensed Partner','Partner-EU-991',offsetDate(2),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
-    ['ARG-2026-9015','PMS','Blenrep (belantamab)','RXCT','Data Entry Bolus','GSK-HEM-209628','Health Authority','',offsetDate(0),offsetDate(0),'Serious','No','No',0,'No','No','Related','','','Unassigned']
+  // 3. 30 Out-of-Scope Cases (6 per Step 2 exclusion rule, total = 500 cases)
+  const exclTemplates = [
+    ['Spontaneous','Trelegy Ellipta','','Data Entry Standard','GSK-POST-001','Internal',''],
+    ['Literature','Nucala (mepolizumab)','','Data Entry Standard','GSK-LIT-2026','Internal',''],
+    ['Clinical Trial','ViiV Tivicay 50mg','RXCT','Data Entry Standard','GSK-HIV-204111','Internal',''],
+    ['Clinical Trial EDC','ViiV Dovato 50/300mg','RXCT','Data Entry Bolus','GSK-HIV-208944','CRO',''],
+    ['Clinical Trial','Nucala (mepolizumab)','Non-Interventional','Data Entry Standard','GSK-RSP-212041','Internal',''],
+    ['PMS','Benlysta (belimumab)','E2B Spontaneous','Data Entry Standard','GSK-IMM-208112','Internal',''],
+    ['Clinical Trial EDC','Benlysta (belimumab)','RXCT','Data Entry Standard','GSK-PSP-2026-09','Internal',''],
+    ['PMS','Nucala (mepolizumab)','RXCT','Data Entry Standard','GSK-REMS-4012','Internal',''],
+    ['Clinical Trial','Arexvy (RSV Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Health Authority',''],
+    ['Clinical Trial EDC','Jemperli (dostarlimab)','RXCT','Data Entry Standard','GSK-ONC-214820','Licensed Partner','Partner-EU-991']
   ];
-  rows.push(...excludedSamples);
+  for (let i = 0; i < 30; i++) {
+    const t = exclTemplates[i % exclTemplates.length];
+    rows.push([
+      `ARG-2026-${9001 + i}`, t[0], t[1], t[2], t[3], t[4], t[5], t[6],
+      offsetDate(1 + (i % 5)), offsetDate(1 + (i % 4)),
+      i % 2 === 0 ? 'Serious' : 'Non-Serious', 'No', 'No', 0, 'No', 'No', 'Possibly Related', '', '', 'Unassigned'
+    ]);
+  }
 
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   ws['!cols'] = [
@@ -2042,11 +2038,11 @@ function renderD3CapacityVsDemand(containerId, rows) {
       .attr('x', x1(b.key)).attr('y', d => y(d[b.key])).attr('width', x1.bandwidth()).attr('height', d => Math.max(0, y(0) - y(d[b.key]))).attr('rx', 3)
       .attr('fill', d => b.key === 'demand' && d.demand > d.capacity ? '#dc2626' : b.color)
       .attr('class', 'cursor-pointer')
-      .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${d.workflow}</strong><br/>Capacity: ${d.capacity.toFixed(1)} cases<br/>In-Scope Demand: ${d.demand.toFixed(1)} cases<br/>Net: ${(d.capacity - d.demand >= 0 ? '+' : '')}${(d.capacity - d.demand).toFixed(1)} cases`))
+      .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${d.workflow}</strong><br/>Capacity: ${Math.round(d.capacity)} cases<br/>In-Scope Demand: ${Math.round(d.demand)} cases<br/>Net: ${(d.capacity - d.demand >= 0 ? '+' : '')}${Math.round(d.capacity - d.demand)} cases`))
       .on('mouseleave', hideD3Tip);
     groups.append('text')
       .attr('x', x1(b.key) + x1.bandwidth() / 2).attr('y', d => y(d[b.key]) - 5).attr('text-anchor', 'middle')
-      .attr('fill', '#475569').attr('font-size', '10px').attr('font-weight', '600').text(d => d[b.key].toFixed(0));
+      .attr('fill', '#475569').attr('font-size', '10px').attr('font-weight', '600').text(d => Math.round(d[b.key]));
   });
 
   // Mini legend top-right
@@ -2060,7 +2056,7 @@ function renderD3CapacityVsDemand(containerId, rows) {
 function renderD3WorkloadChart(containerId, items) {
   const container = d3.select(`#${containerId}`);
   container.selectAll('*').remove();
-  if (!items.length) { container.append('div').attr('class', 'h-56 flex items-center justify-center text-xs text-slate-400').text('No certified associates matching current filter.'); return; }
+  if (!items.length) { container.append('div').attr('class', 'h-56 flex items-center justify-center text-xs text-slate-400').text('No approved associates matching current filter.'); return; }
 
   const rowH = 27, margin = { top: 8, right: 54, bottom: 24, left: 136 };
   const height = Math.max(170, items.length * rowH + margin.top + margin.bottom), width = 540;
@@ -2081,7 +2077,7 @@ function renderD3WorkloadChart(containerId, items) {
     .attr('fill', d => (d.projUtil ?? d.util) > 95 ? '#fca5a5' : '#818cf8')
     .attr('class', 'cursor-pointer')
     .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
-    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Approved: ${d.load.toFixed(1)} cases (${d.util.toFixed(0)}%)<br/>Proposed: +${(d.proposed || 0).toFixed(1)} cases<br/>Projected: ${(d.load + (d.proposed || 0)).toFixed(1)} / ${d.cap.toFixed(1)} cases (${(d.projUtil ?? d.util).toFixed(0)}%)`))
+    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Approved: ${Math.round(d.load)} cases (${Math.round(d.util)}%)<br/>Proposed: +${Math.round(d.proposed || 0)} cases<br/>Projected: ${Math.round(d.load + (d.proposed || 0))} / ${Math.round(d.cap)} cases (${Math.round(d.projUtil ?? d.util)}%)`))
     .on('mouseleave', hideD3Tip);
 
   // Approved (Active) bar on top
@@ -2090,7 +2086,7 @@ function renderD3WorkloadChart(containerId, items) {
     .attr('fill', d => d.util > 95 ? '#dc2626' : d.util > 75 ? '#d97706' : '#1e293b')
     .attr('class', 'cursor-pointer')
     .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
-    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Approved: ${d.load.toFixed(1)} cases (${d.util.toFixed(0)}%)<br/>Proposed: +${(d.proposed || 0).toFixed(1)} cases<br/>Projected: ${(d.load + (d.proposed || 0)).toFixed(1)} / ${d.cap.toFixed(1)} cases (${(d.projUtil ?? d.util).toFixed(0)}%)`))
+    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Approved: ${Math.round(d.load)} cases (${Math.round(d.util)}%)<br/>Proposed: +${Math.round(d.proposed || 0)} cases<br/>Projected: ${Math.round(d.load + (d.proposed || 0))} / ${Math.round(d.cap)} cases (${Math.round(d.projUtil ?? d.util)}%)`))
     .on('mouseleave', hideD3Tip);
 
   svg.selectAll('text.pct').data(items).join('text')
@@ -2205,25 +2201,25 @@ function renderDashboard(el) {
 
       <!-- KPI Row -->
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <div onclick="state.workbenchFilter.priority='ALL'; state.workbenchFilter.dueBucket='ALL'; setView('workbench')" title="Cases passing Step 2.1–2.6 scope filters for the selected workflow. Excluded = filtered out by Report Type, ViiV product, Clinical Class, Workflow State, Study, or E2B Partner." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
+        <div onclick="state.workbenchFilter.priority='ALL'; state.workbenchFilter.dueBucket='ALL'; setView('workbench')" title="Active cases in scope for the selected workflow." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
           <div class="text-[11px] font-medium text-slate-500">In-Scope (${escHtml(wf)})</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${inScope.length}</div>
-          <div class="text-[11px] text-slate-400 mt-1">${state.excludedCases.length} excluded • ${state.rules.weightedMode?'Weighted':'1.0/case'}</div>
+          <div class="text-[11px] text-slate-400 mt-1">${state.rules.weightedMode?'Weighted mode':'1 case / unit'}</div>
         </div>
         <div onclick="state.workbenchFilter.priority='P1'; setView('workbench')" class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
           <div class="text-[11px] font-medium text-slate-500 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-600"></span>P1 Critical</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${p1}</div>
           <div class="text-[11px] text-red-600 mt-1">${overdue} overdue</div>
         </div>
-        <div onclick="setView('capacity')" title="Active, certified associates available for the selected DE/QC workflow (excludes Long Leave and Unplanned Leave)." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
-          <div class="text-[11px] font-medium text-slate-500">Certified ${escHtml(wf)}</div>
+        <div onclick="setView('capacity')" title="Active, approved associates available for the selected workflow (excludes Long Leave and Unplanned Leave)." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
+          <div class="text-[11px] font-medium text-slate-500">Approved ${escHtml(wf)} Associates</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${certPool.length}</div>
           <div class="text-[11px] text-slate-400 mt-1">of ${podAssocs.length} ${state.podLeadFilter==='ALL'?'total':'in pod'}</div>
         </div>
         <div title="Expected pool capacity utilization once approved + proposed recommended cases are combined." class="bg-white rounded-xl border border-slate-200/80 p-4">
           <div class="text-[11px] font-medium text-slate-500">${totalProp > 0 ? 'Projected Utilization' : 'Pool Utilization'}</div>
-          <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${totalProp > 0 ? projUtil : avgUtil}%</div>
-          <div class="text-[11px] text-slate-400 mt-1 tabular-nums">${totalProp > 0 ? `${totalLoad.toFixed(0)} + ${totalProp.toFixed(0)} prop / ${totalCap.toFixed(0)}` : `${totalLoad.toFixed(1)} / ${totalCap.toFixed(1)} cases`}</div>
+          <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${Math.round(Number(totalProp > 0 ? projUtil : avgUtil))}%</div>
+          <div class="text-[11px] text-slate-400 mt-1 tabular-nums">${totalProp > 0 ? `${Math.round(totalLoad)} + ${Math.round(totalProp)} prop / ${Math.round(totalCap)} cases` : `${Math.round(totalLoad)} / ${Math.round(totalCap)} cases`}</div>
         </div>
         <div class="bg-white rounded-xl border border-slate-200/80 p-4">
           <div class="text-[11px] font-medium text-slate-500">SLA Adherence</div>
@@ -2249,7 +2245,7 @@ function renderDashboard(el) {
 
         <div class="bg-white rounded-xl border border-slate-200/80 p-5">
           <div class="flex items-center justify-between mb-2">
-            <h3 class="text-xs font-semibold text-slate-900">Priority & Filter Split</h3>
+            <h3 class="text-xs font-semibold text-slate-900">Priority Split</h3>
             <span class="text-[11px] text-slate-400">Click slice to filter</span>
           </div>
           <div id="d3PriorityChart"></div>
@@ -2266,7 +2262,7 @@ function renderDashboard(el) {
         <div class="bg-white rounded-xl border border-slate-200/80 p-5">
           <div class="flex items-center justify-between mb-2">
             <h3 class="text-xs font-semibold text-slate-900">Workflow Volume Distribution</h3>
-            <span class="text-[11px] text-slate-400">All loaded cases</span>
+            <span class="text-[11px] text-slate-400">In-scope worklist</span>
           </div>
           <div id="d3WorkflowChart"></div>
         </div>
@@ -2293,7 +2289,7 @@ function renderDashboard(el) {
           <div class="overflow-x-auto flex-1">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-50/80 border-b border-slate-100 text-[11px] text-slate-500">
-                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Certified</th><th class="px-4 py-2 text-right">Capacity</th><th class="px-4 py-2 text-right">Active / Prop</th><th class="px-4 py-2 text-right">Util</th></tr>
+                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Approved</th><th class="px-4 py-2 text-right">Capacity</th><th class="px-4 py-2 text-right">Active / Prop</th><th class="px-4 py-2 text-right">Utilization</th></tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${podRollup.map(p => `
@@ -2301,9 +2297,9 @@ function renderDashboard(el) {
                       class="cursor-pointer hover:bg-slate-50 ${state.podLeadFilter===p.lead?'bg-slate-100/80':''}">
                     <td class="px-4 py-2.5 font-medium text-slate-900">${escHtml(p.lead)}</td>
                     <td class="px-4 py-2.5 text-center tabular-nums text-slate-600">${p.cert} / ${p.total}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${p.cap.toFixed(1)}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${p.load.toFixed(0)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${p.prop.toFixed(0)}</span>` : ''}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${(p.prop > 0 ? p.projUtil : p.util).toFixed(0)}%</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.round(p.cap)}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.round(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.round(p.prop)}</span>` : ''}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
                   </tr>
                 `).join('') || `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view pod summary.</td></tr>`}
               </tbody>
@@ -2332,8 +2328,7 @@ function renderDashboard(el) {
   renderD3PriorityDonut('d3PriorityChart', [
     { label: 'P1 Critical', priorityKey: 'P1', value: p1, color: '#dc2626' },
     { label: 'P2 Medium', priorityKey: 'P2', value: p2, color: '#d97706' },
-    { label: 'P3 Standard', priorityKey: 'P3', value: p3, color: '#059669' },
-    { label: 'Excluded (2.1–2.6)', priorityKey: null, value: state.excludedCases.length, color: '#cbd5e1' }
+    { label: 'P3 Standard', priorityKey: 'P3', value: p3, color: '#059669' }
   ], inScope.length);
 
   const agingOrder = [
@@ -2348,7 +2343,13 @@ function renderDashboard(el) {
   });
 
   const wfMap = {};
-  state.rawCases.forEach(c => { const k = c.workflowState || 'Unspecified'; wfMap[k] = (wfMap[k] || 0) + 1; });
+  state.rawCases.forEach(c => {
+    const s = (c.workflowState || '').toLowerCase();
+    const wCat = (s.includes('quality') || s.includes('qc')) ? 'QC' : s.includes('intake') ? 'Intake' : s.includes('data entry') ? 'Data Entry' : null;
+    if (!wCat || (wCat !== 'Intake' && !evaluateStep2Filters(c, wCat).inScope)) return;
+    const k = c.workflowState || 'Unspecified';
+    wfMap[k] = (wfMap[k] || 0) + 1;
+  });
   const wfColors = { 'Data Entry Standard': '#0f172a', 'Data Entry Bolus': '#475569', 'Quality Review': '#4f46e5', 'Data Entry QC': '#6366f1', 'Intake': '#0d9488' };
   renderD3SimpleBar('d3WorkflowChart', Object.entries(wfMap).map(([label, value]) => ({ label, value, color: wfColors[label] || '#334155' })));
 
@@ -2399,7 +2400,6 @@ function renderWorkbench(el) {
           ${f.dueBucket !== 'ALL' ? `<button onclick="state.workbenchFilter.dueBucket='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium">Due: ${escHtml(f.dueBucket)} &times;</button>` : ''}
         </div>
         <div class="flex items-center gap-2 text-xs">
-          <button onclick="state.workbenchFilter.showExcluded=!state.workbenchFilter.showExcluded; renderAll()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium">${f.showExcluded?'Hide':'Excluded'} (${state.excludedCases.length})</button>
           <button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Recommended (${pendingRec})`}</button>
         </div>
       </div>
@@ -2427,7 +2427,7 @@ function renderWorkbench(el) {
                     ? `<div class="font-medium text-slate-900">${escHtml(c.recommendedOwnerName)}</div><div class="text-[11px] text-slate-500">${escHtml(c.recommendationStatus)}</div>`
                     : `<div class="font-medium text-red-700">${escHtml(c.recommendationStatus)}</div>`;
                 const impactCell = c.workloadBefore !== null
-                  ? `<div class="tabular-nums text-[11px] text-slate-600">${c.workloadBefore.toFixed(1)} → <span class="font-semibold text-slate-900">${c.workloadAfter.toFixed(1)} cases</span> (${c.utilAfter}%)</div>
+                  ? `<div class="tabular-nums text-[11px] text-slate-600">${Math.round(c.workloadBefore)} → <span class="font-semibold text-slate-900">${Math.round(c.workloadAfter)} cases</span> (${Math.round(c.utilAfter)}%)</div>
                      <div class="w-24 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-full ${c.utilAfter>95?'bg-red-600':c.utilAfter>75?'bg-amber-500':'bg-slate-700'}" style="width:${Math.min(100,c.utilAfter)}%"></div></div>`
                   : `<span class="text-slate-400 text-[11px]">${c.alreadyAssigned ? 'Tracked' : '—'}</span>`;
                 return `
@@ -2455,16 +2455,6 @@ function renderWorkbench(el) {
           </table>
         </div>
       </div>
-
-      ${f.showExcluded ? `
-        <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
-          <div class="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between text-xs"><span class="font-semibold text-slate-900">Excluded Cases (Steps 2.1 – 2.6)</span><span class="text-slate-500">${state.excludedCases.length} filtered out</span></div>
-          <div class="overflow-x-auto"><table class="w-full text-left text-xs">
-            <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] text-slate-500"><tr><th class="px-3.5 py-2">Case ID</th><th class="px-3.5 py-2">Report Type</th><th class="px-3.5 py-2">Product</th><th class="px-3.5 py-2">Workflow</th><th class="px-3.5 py-2">Study ID</th><th class="px-3.5 py-2">Exclusion Reason</th></tr></thead>
-            <tbody class="divide-y divide-slate-100">${state.excludedCases.map(e => `<tr><td class="px-3.5 py-2 font-mono"><button onclick="openCaseDrawer('${e.caseId}')" class="hover:underline text-slate-900">${escHtml(e.caseId)}</button></td><td class="px-3.5 py-2">${escHtml(e.reportType||'—')}</td><td class="px-3.5 py-2">${escHtml(e.product||'—')}</td><td class="px-3.5 py-2">${escHtml(e.workflowState||'—')}</td><td class="px-3.5 py-2 font-mono">${escHtml(e.studyId||'—')}</td><td class="px-3.5 py-2 text-slate-600">${escHtml(e.exclusionReason)}</td></tr>`).join('')}</tbody>
-          </table></div>
-        </div>
-      ` : ''}
     </div>
   `;
 }
@@ -2544,23 +2534,23 @@ function buildDedicatedTableHTML(list) {
 }
 
 function renderCaseDetail(el) {
-  const all = [...state.evaluatedCases, ...state.excludedCases];
+  const all = state.evaluatedCases;
   if (!all.length) { renderNeedsWorklistCard(el, 'Case Explanation'); return; }
   const c = all.find(x => x.caseId === state.selectedCaseId) || all[0];
-  const isExcluded = !!c.exclusionReason, raw = state.rawCases.find(x => x.caseId === c.caseId) || c;
+  const raw = state.rawCases.find(x => x.caseId === c.caseId) || c;
   el.innerHTML = `
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-2"><span class="text-slate-500">Case:</span><select onchange="state.selectedCaseId=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 font-medium">${all.map(x=>`<option value="${x.caseId}" ${x.caseId===c.caseId?'selected':''}>${x.caseId} ${x.exclusionReason?'(Excluded)':`(${x.priority})`}</option>`).join('')}</select></div>
-        ${!isExcluded ? `<button onclick="openOverrideModal('${c.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Override Owner</button>` : ''}
+        <div class="flex items-center gap-2"><span class="text-slate-500">Case:</span><select onchange="state.selectedCaseId=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 font-medium">${all.map(x=>`<option value="${x.caseId}" ${x.caseId===c.caseId?'selected':''}>${x.caseId} (${x.priority})</option>`).join('')}</select></div>
+        <button onclick="openOverrideModal('${c.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Override Owner</button>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
         <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Source Attributes</div><div class="grid grid-cols-2 gap-y-1.5"><span class="text-slate-500">Case ID</span><span class="font-mono font-medium">${escHtml(c.caseId)}</span><span class="text-slate-500">Study ID</span><span class="font-mono">${escHtml(c.studyId||'Missing')}</span><span class="text-slate-500">Product</span><span>${escHtml(c.product||'—')}</span><span class="text-slate-500">Report Type</span><span>${escHtml(c.reportType||'—')}</span><span class="text-slate-500">Clinical Class</span><span>${escHtml(c.clinicalClass||'(blank)')}</span><span class="text-slate-500">Workflow</span><span>${escHtml(c.workflowState||'—')}</span><span class="text-slate-500">E2B Partner</span><span>${escHtml(c.e2bPartner||c.e2bCompanyRef||'—')}</span><span class="text-slate-500">Causality</span><span>${escHtml(c.causality||'(blank)')}</span></div></div>
-        <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2.5"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Priority & Reportability</div>${isExcluded ? `<div class="p-3 rounded-lg bg-slate-50 border border-slate-200">${escHtml(c.exclusionReason)}</div>` : `<div class="flex items-center gap-2">${priorityBadge(c.priority,c.tieBreakRank)} ${dueBadge(c.dueRiskLabel,c.dueRiskTone)} <span class="text-slate-500">${fmtCases(c.weight)}</span></div><div class="text-slate-600"><span class="text-slate-400">Triggers:</span> ${escHtml(c.triggers.join(', '))}</div><div class="flex justify-between pt-1 border-t border-slate-100"><span class="text-slate-500">Reportability Confidence</span><strong class="text-slate-900">${c.confidence}</strong></div><div class="flex justify-between"><span class="text-slate-500">Owner / Recommended</span><strong class="text-slate-900">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}</strong></div>`}</div>
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2.5"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Priority & Reportability</div><div class="flex items-center gap-2">${priorityBadge(c.priority,c.tieBreakRank)} ${dueBadge(c.dueRiskLabel,c.dueRiskTone)} <span class="text-slate-500">${fmtCases(c.weight)}</span></div><div class="text-slate-600"><span class="text-slate-400">Triggers:</span> ${escHtml(c.triggers.join(', '))}</div><div class="flex justify-between pt-1 border-t border-slate-100"><span class="text-slate-500">Reportability Confidence</span><strong class="text-slate-900">${c.confidence}</strong></div><div class="flex justify-between"><span class="text-slate-500">Owner / Recommended</span><strong class="text-slate-900">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}</strong></div></div>
         <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Assignment History</div>${(raw.history||[]).length?`<div class="space-y-2 max-h-40 overflow-y-auto">${raw.history.map(h=>`<div class="border-l-2 border-slate-300 pl-2.5"><div class="font-medium text-slate-900">${escHtml(h.event)} → ${escHtml(h.owner)}</div><div class="text-[11px] text-slate-400">${h.ts.slice(0,19).replace('T',' ')} • ${escHtml(h.by)}</div></div>`).join('')}</div>`:`<div class="text-slate-400 py-6 text-center">No manual actions yet.</div>`}</div>
       </div>
-      <div class="bg-white rounded-xl border border-slate-200/80 p-4"><div class="text-xs font-semibold text-slate-900 mb-3">Step 2.1 – 2.6 Filter Evaluation</div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">${(c.filterChecks||[]).map(ch=>`<div class="p-3 rounded-lg border ${ch.pass?'border-slate-200 bg-slate-50/50':'border-red-200 bg-red-50/40'}"><div class="flex items-center justify-between"><span class="font-medium text-slate-800">${ch.step} ${escHtml(ch.field)}</span><span class="text-[10px] font-semibold uppercase ${ch.pass?'text-emerald-700':'text-red-700'}">${ch.pass?'Pass':'Exclude'}</span></div><div class="font-mono text-[11px] text-slate-600 mt-1">${escHtml(ch.value)}</div></div>`).join('')}</div></div>
-      ${!isExcluded ? `<div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="px-4 py-3 border-b border-slate-200/80 text-xs font-semibold text-slate-900">Step 6 Hard Eligibility Matrix (${c.eligibilityMatrix.filter(m=>m.eligible).length} eligible of ${c.eligibilityMatrix.length})</div><div class="overflow-x-auto max-h-80"><table class="w-full text-left text-xs"><thead class="bg-slate-50/95 sticky top-0 border-b border-slate-200/80 text-[11px] text-slate-500"><tr><th class="px-3.5 py-2">Associate</th><th class="px-3.5 py-2">Status</th><th class="px-3.5 py-2">Remaining</th><th class="px-3.5 py-2">Utilization</th><th class="px-3.5 py-2">Constraint Evaluation</th></tr></thead><tbody class="divide-y divide-slate-100">${[...c.eligibilityMatrix].sort((a,b)=>(b.eligible-a.eligible)||(b.remCap-a.remCap)).map(m=>`<tr class="${m.associate.empId===c.recommendedOwnerId?'bg-slate-50':''}"><td class="px-3.5 py-2 font-medium text-slate-900">${escHtml(m.associate.name)} ${m.associate.empId===c.recommendedOwnerId?'<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-white">Selected</span>':''}</td><td class="px-3.5 py-2">${m.eligible?'<span class="text-emerald-700 font-medium">Eligible</span>':'<span class="text-slate-400">Ineligible</span>'}</td><td class="px-3.5 py-2 tabular-nums">${m.remCap.toFixed(2)} cases</td><td class="px-3.5 py-2 tabular-nums text-slate-600">${m.cap>0?`${m.utilBefore}% → ${m.utilAfter}%`:'—'}</td><td class="px-3.5 py-2 text-[11px] ${m.eligible?'text-slate-600':'text-red-700'}">${m.eligible?'Passed all 7 hard constraints':escHtml(m.failedReasons.join(' • '))}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      <div class="bg-white rounded-xl border border-slate-200/80 p-4"><div class="text-xs font-semibold text-slate-900 mb-3">Step 2.1 – 2.6 Filter Evaluation</div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">${(c.filterChecks||[]).map(ch=>`<div class="p-3 rounded-lg border ${ch.pass?'border-slate-200 bg-slate-50/50':'border-red-200 bg-red-50/40'}"><div class="flex items-center justify-between"><span class="font-medium text-slate-800">${ch.step} ${escHtml(ch.field)}</span><span class="text-[10px] font-semibold uppercase ${ch.pass?'text-emerald-700':'text-red-700'}">${ch.pass?'Pass':'Fail'}</span></div><div class="font-mono text-[11px] text-slate-600 mt-1">${escHtml(ch.value)}</div></div>`).join('')}</div></div>
+      <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="px-4 py-3 border-b border-slate-200/80 text-xs font-semibold text-slate-900">Step 6 Hard Eligibility Matrix (${c.eligibilityMatrix.filter(m=>m.eligible).length} eligible of ${c.eligibilityMatrix.length})</div><div class="overflow-x-auto max-h-80"><table class="w-full text-left text-xs"><thead class="bg-slate-50/95 sticky top-0 border-b border-slate-200/80 text-[11px] text-slate-500"><tr><th class="px-3.5 py-2">Associate</th><th class="px-3.5 py-2">Status</th><th class="px-3.5 py-2">Remaining</th><th class="px-3.5 py-2">Utilization</th><th class="px-3.5 py-2">Constraint Evaluation</th></tr></thead><tbody class="divide-y divide-slate-100">${[...c.eligibilityMatrix].sort((a,b)=>(b.eligible-a.eligible)||(b.remCap-a.remCap)).map(m=>`<tr class="${m.associate.empId===c.recommendedOwnerId?'bg-slate-50':''}"><td class="px-3.5 py-2 font-medium text-slate-900">${escHtml(m.associate.name)} ${m.associate.empId===c.recommendedOwnerId?'<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-white">Selected</span>':''}</td><td class="px-3.5 py-2">${m.eligible?'<span class="text-emerald-700 font-medium">Eligible</span>':'<span class="text-slate-400">Ineligible</span>'}</td><td class="px-3.5 py-2 tabular-nums">${Math.round(m.remCap)} cases</td><td class="px-3.5 py-2 tabular-nums text-slate-600">${m.cap>0?`${Math.round(m.utilBefore)}% → ${Math.round(m.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2 text-[11px] ${m.eligible?'text-slate-600':'text-red-700'}">${m.eligible?'Passed all 7 hard constraints':escHtml(m.failedReasons.join(' • '))}</td></tr>`).join('')}</tbody></table></div></div>
     </div>
   `;
 }
@@ -2596,7 +2586,7 @@ function renderCapacityView(el) {
         <tbody class="divide-y divide-slate-100">${rows.map(a => {
           const cap = getProratedCapacity(a), load = loadMap[a.empId] || 0, prop = propMap[a.empId] || 0, rem = Math.max(0, cap - load - prop), util = cap > 0 ? Math.min(150, (load / cap) * 100) : 0, projUtil = cap > 0 ? Math.min(150, ((load + prop) / cap) * 100) : 0;
           const st = a.unplannedLeave ? '<span class="text-red-700 font-medium">Unplanned Leave</span>' : a.status === 'Active' ? '<span class="text-emerald-700 font-medium">Active</span>' : a.status === 'Notice Period' ? `<span class="text-amber-700 font-medium">Notice${a.lwd?` (${a.lwd})`:''}</span>` : '<span class="text-slate-500">Long Leave</span>';
-          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.teamLead)} • ${escHtml(a.city||'—')}</div></td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)}</div><div class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-500'}">${escHtml(a.certStatus)}</div></td><td class="px-3.5 py-2.5">${st}</td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(2)}y</td><td class="px-3.5 py-2.5"><input type="number" min="0" max="600" step="30" value="${a.availableMinutes}" onchange="updateAssocMinutes('${a.empId}',this.value)" class="w-16 border border-slate-200 rounded-md px-1.5 py-1 text-center tabular-nums"></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${cap.toFixed(2)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px]"><span class="text-slate-700 font-medium">${load.toFixed(1)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${prop.toFixed(1)} prop</span>` : ''} / <span class="text-emerald-700 font-medium">${rem.toFixed(1)} left</span></div><div class="w-28 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
+          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.teamLead)} • ${escHtml(a.city||'—')}</div></td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)}</div><div class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-500'}">${escHtml(a.certStatus)}</div></td><td class="px-3.5 py-2.5">${st}</td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5"><input type="number" min="0" max="600" step="30" value="${a.availableMinutes}" onchange="updateAssocMinutes('${a.empId}',this.value)" class="w-16 border border-slate-200 rounded-md px-1.5 py-1 text-center tabular-nums"></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.round(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px]"><span class="text-slate-700 font-medium">${Math.round(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.round(prop)} prop</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.round(rem)} left</span></div><div class="w-28 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
         }).join('')}</tbody>
       </table></div></div>
     </div>
@@ -2652,7 +2642,7 @@ function renderReassignmentView(el) {
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-left text-xs">
         <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5 w-9"></th><th class="px-3.5 py-2.5">Case & Study</th><th class="px-3.5 py-2.5">Urgency</th><th class="px-3.5 py-2.5">Replacement</th><th class="px-3.5 py-2.5">Impact</th><th class="px-3.5 py-2.5 text-right">Action</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">${enriched.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><input type="checkbox" ${state.selectedReassignIds.has(c.caseId)?'checked':''} onchange="toggleReassignCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-medium text-slate-900 hover:underline">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-500">${escHtml(c.studyId||'—')} • ${fmtCases(c.weight)}</div></td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)} <span class="ml-1">${dueBadge(c.dueRiskLabel,c.dueRiskTone)}</span></td><td class="px-3.5 py-2.5">${c.replacement?`<div class="font-medium text-slate-900">${escHtml(c.replacement.associate.name)}</div><div class="text-[11px] text-slate-500">${c.replacement.remCap.toFixed(1)} cases left</div>`:'<span class="text-red-700">No eligible candidate</span>'}</td><td class="px-3.5 py-2.5 tabular-nums text-slate-600">${c.replacement?`${c.replacement.utilBefore}% → ${c.replacement.utilAfter}%`:'—'}</td><td class="px-3.5 py-2.5 text-right">${c.replacement?`<button onclick="executeReassignment(['${c.caseId}'])" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium">Reassign</button>`:''}</td></tr>`).join('')}${!enriched.length?'<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">No active cases assigned to this owner.</td></tr>':''}</tbody>
+        <tbody class="divide-y divide-slate-100">${enriched.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><input type="checkbox" ${state.selectedReassignIds.has(c.caseId)?'checked':''} onchange="toggleReassignCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-medium text-slate-900 hover:underline">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-500">${escHtml(c.studyId||'—')} • ${fmtCases(c.weight)}</div></td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)} <span class="ml-1">${dueBadge(c.dueRiskLabel,c.dueRiskTone)}</span></td><td class="px-3.5 py-2.5">${c.replacement?`<div class="font-medium text-slate-900">${escHtml(c.replacement.associate.name)}</div><div class="text-[11px] text-slate-500">${Math.round(c.replacement.remCap)} cases left</div>`:'<span class="text-red-700">No eligible candidate</span>'}</td><td class="px-3.5 py-2.5 tabular-nums text-slate-600">${c.replacement?`${Math.round(c.replacement.utilBefore)}% → ${Math.round(c.replacement.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2.5 text-right">${c.replacement?`<button onclick="executeReassignment(['${c.caseId}'])" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium">Reassign</button>`:''}</td></tr>`).join('')}${!enriched.length?'<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">No active cases assigned to this owner.</td></tr>':''}</tbody>
       </table></div></div>
       ${state.lastNotificationPreview ? `<div class="bg-white rounded-xl border border-slate-200/80 p-4 text-xs space-y-1"><div class="font-semibold text-slate-900">Notification Summary Logged</div><p class="text-slate-600">Previous owner <strong>${escHtml(state.lastNotificationPreview.fromName)}</strong> relieved of ${state.lastNotificationPreview.items.length} case(s) (${escHtml(state.lastNotificationPreview.trigger)}).</p><p class="text-slate-600">New owners notified: ${state.lastNotificationPreview.items.map(i=>`${i.caseId} → ${i.toName}`).join(', ')}.</p></div>` : ''}
     </div>
@@ -2694,7 +2684,7 @@ function renderAssociateSummary(el) {
     <div class="space-y-4">
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto max-h-[68vh]"><table class="w-full text-left text-xs">
         <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Associate</th><th class="px-3.5 py-2.5">Primary Role</th><th class="px-3.5 py-2.5 text-center">DE</th><th class="px-3.5 py-2.5 text-center">QC</th><th class="px-3.5 py-2.5 text-center">Intake</th><th class="px-3.5 py-2.5 text-right">Active / Proposed</th><th class="px-3.5 py-2.5 text-right">Daily Capacity</th><th class="px-3.5 py-2.5">Utilization</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">${rows.map(r=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(r.a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(r.a.teamLead)} • ${escHtml(r.a.certStatus)}</div></td><td class="px-3.5 py-2.5 text-slate-600">${escHtml(r.a.workflowCategory)}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.de?'text-slate-900':'text-slate-300'}">${r.de}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.qc?'text-slate-900':'text-slate-300'}">${r.qc}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.intake?'text-slate-900':'text-slate-300'}">${r.intake}</td><td class="px-3.5 py-2.5 text-right tabular-nums font-semibold text-slate-900">${r.weight.toFixed(1)}${r.prop > 0 ? ` <span class="text-indigo-600 font-medium">+${r.prop.toFixed(1)}</span>` : ''}</td><td class="px-3.5 py-2.5 text-right tabular-nums text-slate-500">${r.cap.toFixed(2)} cases</td><td class="px-3.5 py-2.5"><div class="flex items-center gap-2"><div class="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,r.projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${r.util>95?'bg-red-600':r.util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,r.util)}%"></div></div><span class="tabular-nums text-[11px] ${r.prop>0?'text-indigo-700 font-medium':'text-slate-600'}">${(r.prop>0?r.projUtil:r.util).toFixed(0)}%</span></div></td></tr>`).join('')}</tbody>
+        <tbody class="divide-y divide-slate-100">${rows.map(r=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(r.a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(r.a.teamLead)} • ${escHtml(r.a.certStatus)}</div></td><td class="px-3.5 py-2.5 text-slate-600">${escHtml(r.a.workflowCategory)}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.de?'text-slate-900':'text-slate-300'}">${r.de}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.qc?'text-slate-900':'text-slate-300'}">${r.qc}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.intake?'text-slate-900':'text-slate-300'}">${r.intake}</td><td class="px-3.5 py-2.5 text-right tabular-nums font-semibold text-slate-900">${Math.round(r.weight)}${r.prop > 0 ? ` <span class="text-indigo-600 font-medium">+${Math.round(r.prop)}</span>` : ''}</td><td class="px-3.5 py-2.5 text-right tabular-nums text-slate-500">${Math.round(r.cap)} cases</td><td class="px-3.5 py-2.5"><div class="flex items-center gap-2"><div class="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,r.projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${r.util>95?'bg-red-600':r.util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,r.util)}%"></div></div><span class="tabular-nums text-[11px] ${r.prop>0?'text-indigo-700 font-medium':'text-slate-600'}">${Math.round(r.prop>0?r.projUtil:r.util)}%</span></div></td></tr>`).join('')}</tbody>
       </table></div></div>
       ${deActive.length ? `<div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2.5 text-xs"><div class="font-semibold text-slate-900">Case Release (Data Entry → QC)</div><div class="flex flex-wrap gap-2">${deActive.map(c=>`<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70"><span class="font-mono font-medium text-slate-900">${escHtml(c.caseId)}</span><span class="text-slate-500">${escHtml(state.masterTracker[c.caseId].ownerName.split(' ').slice(0,2).join(' '))}</span><button onclick="releaseCaseToQC('${c.caseId}')" class="text-slate-900 font-semibold hover:underline">Release →</button></div>`).join('')}</div></div>` : ''}
     </div>
@@ -2778,9 +2768,9 @@ function populateTeamLeadDropdowns() {
 
 function updateMetaTargetUI() {
   const stdMin = getStdMinutes();
-  document.getElementById('metaTargetDE').textContent = (stdMin >= 480 ? state.targets['Data Entry'].target480 : state.targets['Data Entry'].target450).toFixed(2);
-  document.getElementById('metaTargetQC').textContent = (stdMin >= 480 ? state.targets['QC'].target480 : state.targets['QC'].target450).toFixed(2);
-  document.getElementById('metaTargetIntake').textContent = (stdMin >= 480 ? state.targets['Intake'].target480 : state.targets['Intake'].target450).toFixed(2);
+  document.getElementById('metaTargetDE').textContent = Math.round(stdMin >= 480 ? state.targets['Data Entry'].target480 : state.targets['Data Entry'].target450);
+  document.getElementById('metaTargetQC').textContent = Math.round(stdMin >= 480 ? state.targets['QC'].target480 : state.targets['QC'].target450);
+  document.getElementById('metaTargetIntake').textContent = Math.round(stdMin >= 480 ? state.targets['Intake'].target480 : state.targets['Intake'].target450);
 }
 
 function updateSourceIndicators() {
@@ -2854,7 +2844,7 @@ function renderOverviewPage(main) {
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
       ${hasWorklist() ? `
         <section id="sec-workbench" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Assignment Workbench', 'Approve, bulk-approve, override, or inspect excluded cases')}
+          ${sectionHeaderHtml('Assignment Workbench', 'Approve, bulk-approve, or override case assignments')}
           <div id="slotWorkbench"></div>
         </section>
         <section id="sec-dedicated" class="scroll-mt-16 space-y-3">
