@@ -738,7 +738,7 @@ const VIEW_TO_PAGE = {
   prioritization: { page: 'dashboard', section: 'sec-workbench' },
   capacity: { page: 'dashboard', section: 'sec-capacity' },
   summary: { page: 'dashboard', section: 'sec-summary' },
-  reassignment: { page: 'dashboard', section: 'sec-workbench' },
+  reassignment: { page: 'dashboard', section: 'sec-reassignment' },
   governance: { page: 'governance', section: null },
   exceptions: { page: 'governance', section: 'sec-exceptions' },
   detail: { page: 'governance', section: 'sec-detail' },
@@ -3441,6 +3441,7 @@ function renderOverviewPage(main) {
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
         <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
         <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
+        ${hasWorklist() ? `<button onclick="scrollToSection('sec-reassignment')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Reassignment Workbench</button>` : ''}
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
@@ -3458,12 +3459,19 @@ function renderOverviewPage(main) {
         ${sectionHeaderHtml('Case Release (Data Entry → QC)', 'Release completed Data Entry cases directly into the QC queue')}
         <div id="slotSummary"></div>
       </section>
+      ${hasWorklist() ? `
+        <section id="sec-reassignment" class="scroll-mt-16 space-y-3">
+          ${sectionHeaderHtml('Reassignment Workbench', 'Reallocate cases for unplanned leave, shift changes, or non-acceptance')}
+          <div id="slotReassignment"></div>
+        </section>
+      ` : ''}
     </div>
   `;
   renderDashboard(document.getElementById('slotDashboard'));
   if (hasWorklist()) renderWorkbench(document.getElementById('slotWorkbench'));
   renderCapacityView(document.getElementById('slotCapacity'));
   renderAssociateSummary(document.getElementById('slotSummary'));
+  if (hasWorklist()) renderReassignmentView(document.getElementById('slotReassignment'));
 }
 
 function renderGovernancePage(main) {
