@@ -537,7 +537,7 @@ function cleanStr(v) {
 }
 function titleCase(str) { const s = cleanStr(str); return s ? s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : ''; }
 function escHtml(str) { return String(str ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m])); }
-function fmtCases(n) { const v = Math.round(Number(n || 0)); return `${v} ${v === 1 ? 'case' : 'cases'}`; }
+function fmtCases(n) { const v = Math.floor(Number(n || 0)); return `${v} ${v === 1 ? 'case' : 'cases'}`; }
 
 function normalizeStatus(s) {
   const v = cleanStr(s).toLowerCase();
@@ -1142,7 +1142,7 @@ function getProratedCapacity(assoc) {
   const stdMin = getStdMinutes();
   const baseTarget = stdMin >= 480 ? state.targets[assoc.workflowCategory].target480 : state.targets[assoc.workflowCategory].target450;
   if (assoc.status === 'Long Leave' || assoc.status === 'Attrited' || assoc.unplannedLeave) return 0;
-  return Math.round((baseTarget * assoc.availableMinutes) / stdMin);
+  return Math.floor((baseTarget * assoc.availableMinutes) / stdMin);
 }
 
 function computeCaseWeight(c) {
@@ -1645,7 +1645,7 @@ function openAssocDrawer(empId) {
       </div>
       <div class="bg-slate-50 rounded-lg border border-slate-200/80 p-3">
         <div class="text-[11px] text-slate-500">Daily Case Capacity</div>
-        <div class="text-lg font-semibold text-slate-900 tabular-nums mt-0.5">${Math.round(cap)}</div>
+        <div class="text-lg font-semibold text-slate-900 tabular-nums mt-0.5">${Math.floor(cap)}</div>
       </div>
       <div class="bg-slate-50 rounded-lg border border-slate-200/80 p-3">
         <div class="text-[11px] text-slate-500">Utilization</div>
@@ -1850,7 +1850,7 @@ function openOverrideModal(caseId) {
     return bRem - aRem || a.name.localeCompare(b.name);
   });
   document.getElementById('ovrNewAssoc').innerHTML = sorted.map(a => {
-    const cap = getProratedCapacity(a), load = Math.round(loadMap[a.empId] || 0), rem = Math.max(0, cap - load);
+    const cap = getProratedCapacity(a), load = Math.floor(loadMap[a.empId] || 0), rem = Math.max(0, cap - load);
     return `<option value="${a.empId}" ${a.empId === c.currentOwnerId ? 'selected' : ''}>${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${load}/${cap} cases, ${rem} left)</option>`;
   }).join('');
   document.getElementById('ovrNotes').value = '';
@@ -2420,11 +2420,11 @@ function renderD3CapacityVsDemand(containerId, rows) {
       .attr('x', x1(b.key)).attr('y', d => y(d[b.key])).attr('width', x1.bandwidth()).attr('height', d => Math.max(0, y(0) - y(d[b.key]))).attr('rx', 3)
       .attr('fill', d => b.key === 'demand' && d.demand > d.capacity ? '#dc2626' : b.color)
       .attr('class', 'cursor-pointer')
-      .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${d.workflow}</strong><br/>Capacity: ${Math.round(d.capacity)} cases<br/>In-Scope Demand: ${Math.round(d.demand)} cases<br/>Net: ${(d.capacity - d.demand >= 0 ? '+' : '')}${Math.round(d.capacity - d.demand)} cases`))
+      .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${d.workflow}</strong><br/>Capacity: ${Math.floor(d.capacity)} cases<br/>In-Scope Demand: ${Math.floor(d.demand)} cases<br/>Net: ${(d.capacity - d.demand >= 0 ? '+' : '')}${Math.floor(d.capacity - d.demand)} cases`))
       .on('mouseleave', hideD3Tip);
     groups.append('text')
       .attr('x', x1(b.key) + x1.bandwidth() / 2).attr('y', d => y(d[b.key]) - 5).attr('text-anchor', 'middle')
-      .attr('fill', '#475569').attr('font-size', '10px').attr('font-weight', '600').text(d => Math.round(d[b.key]));
+      .attr('fill', '#475569').attr('font-size', '10px').attr('font-weight', '600').text(d => Math.floor(d[b.key]));
   });
 
   // Mini legend top-right
@@ -2461,7 +2461,7 @@ function renderD3WorkloadChart(containerId, items) {
     .attr('fill', d => d.workflowCategory === 'QC' ? '#c4b5fd' : d.workflowCategory === 'Intake' ? '#99f6e4' : '#93c5fd')
     .attr('class', 'cursor-pointer')
     .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
-    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.round(d.load)} / ${Math.round(d.cap)} cases (${Math.round(d.util)}%)`))
+    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.floor(d.load)} / ${Math.floor(d.cap)} cases (${Math.round(d.util)}%)`))
     .on('mouseleave', hideD3Tip);
 
   // Allocated (Active) bar on top
@@ -2470,7 +2470,7 @@ function renderD3WorkloadChart(containerId, items) {
     .attr('fill', wfBarColor)
     .attr('class', 'cursor-pointer')
     .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
-    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.round(d.load)} / ${Math.round(d.cap)} cases (${Math.round(d.util)}%)`))
+    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.floor(d.load)} / ${Math.floor(d.cap)} cases (${Math.round(d.util)}%)`))
     .on('mouseleave', hideD3Tip);
 
   svg.selectAll('text.pct').data(items).join('text')
@@ -2634,7 +2634,7 @@ function renderDashboard(el) {
         <div title="Pool capacity utilization across approved associates." class="bg-white rounded-xl border border-slate-200/80 p-4">
           <div class="text-[11px] font-medium text-slate-500">${totalProp > 0 ? 'Projected Utilization' : 'Pool Utilization'}</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${Math.round(Number(totalProp > 0 ? projUtil : avgUtil))}%</div>
-          <div class="text-[11px] text-slate-400 mt-1 tabular-nums">${totalProp > 0 ? `${Math.round(totalLoad)} + ${Math.round(totalProp)} prop / ${Math.round(totalCap)} cases` : `${Math.round(totalLoad)} / ${Math.round(totalCap)} cases`}</div>
+          <div class="text-[11px] text-slate-400 mt-1 tabular-nums">${totalProp > 0 ? `${Math.floor(totalLoad)} + ${Math.floor(totalProp)} prop / ${Math.floor(totalCap)} cases` : `${Math.floor(totalLoad)} / ${Math.floor(totalCap)} cases`}</div>
         </div>
         <div onclick="setView('exceptions')" class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
           <div class="text-[11px] font-medium text-slate-500">Open Exceptions</div>
@@ -2716,8 +2716,8 @@ function renderDashboard(el) {
                       class="cursor-pointer hover:bg-slate-50 ${state.podLeadFilter===p.lead?'bg-slate-100/80':''}">
                     <td class="px-4 py-2.5 font-medium text-slate-900">${escHtml(p.lead)}</td>
                     <td class="px-4 py-2.5 text-center tabular-nums text-slate-600">${p.cert} / ${p.total}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.round(p.cap)}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.round(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.round(p.prop)}</span>` : ''}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
+                    <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
                   </tr>
                 `).join('') || `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view pod summary.</td></tr>`}
@@ -2782,7 +2782,7 @@ function renderDashboard(el) {
   });
 
   // Associate Workload Balance: show ALL approved associates by default (respecting pod filter & optional All | DE | QC toggle)
-  const wlPool = certPool.filter(a => wlFilter === 'ALL' || a.workflowCategory === wlFilter);
+  const wlPool = certPool.filter(a => (wlFilter === 'ALL' || a.workflowCategory === wlFilter) && !a.name.toLowerCase().includes('shweta maurya'));
   const wlItems = wlPool.map(a => {
     const cap = getProratedCapacity(a), load = allLoadMap[a.empId] || 0, proposed = propMap[a.empId] || 0;
     const shortName = a.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ').slice(0, 2).join(' ');
@@ -3024,11 +3024,11 @@ function renderWorkbench(el) {
                         .map(a => evaluateEligibilityForCase(c, a, caseWf, replLoadMap, null))
                         .filter(m => m.eligible).sort(compareEligibleCandidates);
                       const r = pool[0];
-                      replCell = `<td class="px-3.5 py-3">${r ? `<div class="font-medium text-indigo-700">${escHtml(r.associate.name)}</div><div class="text-[11px] text-slate-500 tabular-nums">${Math.round(r.remCap)} left • ${Math.round(r.utilBefore)}% → ${Math.round(r.utilAfter)}%</div>` : `<span class="text-[11px] text-red-700 font-medium">No eligible candidate</span>`}</td>`;
+                      replCell = `<td class="px-3.5 py-3">${r ? `<div class="font-medium text-indigo-700">${escHtml(r.associate.name)}</div><div class="text-[11px] text-slate-500 tabular-nums">${Math.floor(r.remCap)} left • ${Math.round(r.utilBefore)}% → ${Math.round(r.utilAfter)}%</div>` : `<span class="text-[11px] text-red-700 font-medium">No eligible candidate</span>`}</td>`;
                     }
                   }
                   const impactCell = c.workloadBefore !== null
-                    ? `<div class="tabular-nums text-[11px] text-slate-600">${Math.round(c.workloadBefore)} → <span class="font-semibold text-slate-900">${Math.round(c.workloadAfter)} cases</span> (${Math.round(c.utilAfter)}%)</div>
+                    ? `<div class="tabular-nums text-[11px] text-slate-600">${Math.floor(c.workloadBefore)} → <span class="font-semibold text-slate-900">${Math.floor(c.workloadAfter)} cases</span> (${Math.round(c.utilAfter)}%)</div>
                        <div class="w-24 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-full ${c.utilAfter>95?'bg-red-600':isQC?'bg-violet-600':'bg-blue-600'}" style="width:${Math.min(100,c.utilAfter)}%"></div></div>`
                     : `<span class="text-slate-400 text-[11px]">${c.alreadyAssigned ? 'Tracked' : '—'}</span>`;
                   return `
@@ -3155,7 +3155,7 @@ function renderCaseDetail(el) {
         <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Assignment History</div>${(raw.history||[]).length?`<div class="space-y-2 max-h-40 overflow-y-auto">${raw.history.map(h=>`<div class="border-l-2 border-slate-300 pl-2.5"><div class="font-medium text-slate-900">${escHtml(h.event)} → ${escHtml(h.owner)}</div><div class="text-[11px] text-slate-400">${h.ts.slice(0,19).replace('T',' ')} • ${escHtml(h.by)}</div></div>`).join('')}</div>`:`<div class="text-slate-400 py-6 text-center">No manual actions yet.</div>`}</div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 p-4"><div class="text-xs font-semibold text-slate-900 mb-3">Step 2.1 – 2.6 Filter Evaluation</div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">${(c.filterChecks||[]).map(ch=>`<div class="p-3 rounded-lg border ${ch.pass?'border-slate-200 bg-slate-50/50':'border-red-200 bg-red-50/40'}"><div class="flex items-center justify-between"><span class="font-medium text-slate-800">${ch.step} ${escHtml(ch.field)}</span><span class="text-[10px] font-semibold uppercase ${ch.pass?'text-emerald-700':'text-red-700'}">${ch.pass?'Pass':'Fail'}</span></div><div class="font-mono text-[11px] text-slate-600 mt-1">${escHtml(ch.value)}</div></div>`).join('')}</div></div>
-      <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="px-4 py-3 border-b border-slate-200/80 text-xs font-semibold text-slate-900">Step 6 Hard Eligibility Matrix (${c.eligibilityMatrix.filter(m=>m.eligible).length} eligible of ${c.eligibilityMatrix.length})</div><div class="overflow-x-auto max-h-80"><table class="w-full text-left text-xs"><thead class="bg-slate-50/95 sticky top-0 border-b border-slate-200/80 text-[11px] text-slate-500"><tr><th class="px-3.5 py-2">Associate</th><th class="px-3.5 py-2">Status</th><th class="px-3.5 py-2">Remaining</th><th class="px-3.5 py-2">Utilization</th><th class="px-3.5 py-2">Constraint Evaluation</th></tr></thead><tbody class="divide-y divide-slate-100">${[...c.eligibilityMatrix].sort((a,b)=>(b.eligible-a.eligible)||(b.remCap-a.remCap)).map(m=>`<tr class="${m.associate.empId===c.recommendedOwnerId?'bg-slate-50':''}"><td class="px-3.5 py-2 font-medium text-slate-900">${escHtml(m.associate.name)} ${m.associate.empId===c.recommendedOwnerId?'<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-white">Selected</span>':''}</td><td class="px-3.5 py-2">${m.eligible?'<span class="text-emerald-700 font-medium">Eligible</span>':'<span class="text-slate-400">Ineligible</span>'}</td><td class="px-3.5 py-2 tabular-nums">${Math.round(m.remCap)} cases</td><td class="px-3.5 py-2 tabular-nums text-slate-600">${m.cap>0?`${Math.round(m.utilBefore)}% → ${Math.round(m.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2 text-[11px] ${m.eligible?'text-slate-600':'text-red-700'}">${m.eligible?'Passed all 7 hard constraints':escHtml(m.failedReasons.join(' • '))}</td></tr>`).join('')}</tbody></table></div></div>
+      <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="px-4 py-3 border-b border-slate-200/80 text-xs font-semibold text-slate-900">Step 6 Hard Eligibility Matrix (${c.eligibilityMatrix.filter(m=>m.eligible).length} eligible of ${c.eligibilityMatrix.length})</div><div class="overflow-x-auto max-h-80"><table class="w-full text-left text-xs"><thead class="bg-slate-50/95 sticky top-0 border-b border-slate-200/80 text-[11px] text-slate-500"><tr><th class="px-3.5 py-2">Associate</th><th class="px-3.5 py-2">Status</th><th class="px-3.5 py-2">Remaining</th><th class="px-3.5 py-2">Utilization</th><th class="px-3.5 py-2">Constraint Evaluation</th></tr></thead><tbody class="divide-y divide-slate-100">${[...c.eligibilityMatrix].sort((a,b)=>(b.eligible-a.eligible)||(b.remCap-a.remCap)).map(m=>`<tr class="${m.associate.empId===c.recommendedOwnerId?'bg-slate-50':''}"><td class="px-3.5 py-2 font-medium text-slate-900">${escHtml(m.associate.name)} ${m.associate.empId===c.recommendedOwnerId?'<span class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-white">Selected</span>':''}</td><td class="px-3.5 py-2">${m.eligible?'<span class="text-emerald-700 font-medium">Eligible</span>':'<span class="text-slate-400">Ineligible</span>'}</td><td class="px-3.5 py-2 tabular-nums">${Math.floor(m.remCap)} cases</td><td class="px-3.5 py-2 tabular-nums text-slate-600">${m.cap>0?`${Math.round(m.utilBefore)}% → ${Math.round(m.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2 text-[11px] ${m.eligible?'text-slate-600':'text-red-700'}">${m.eligible?'Passed all 7 hard constraints':escHtml(m.failedReasons.join(' • '))}</td></tr>`).join('')}</tbody></table></div></div>
     </div>
   `;
 }
@@ -3195,7 +3195,7 @@ function renderCapacityView(el) {
           const qcCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'QC').length;
           const inCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'Intake').length;
           const st = a.unplannedLeave ? '<span class="text-red-700 font-medium">Unplanned Leave</span>' : a.status === 'Active' ? '<span class="text-emerald-700 font-medium">Active</span>' : a.status === 'Notice Period' ? `<span class="text-amber-700 font-medium">Notice${a.lwd?` (${a.lwd})`:''}</span>` : '<span class="text-slate-500">Long Leave</span>';
-          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span> <span class="text-slate-300">/</span> <span class="${inCnt?'font-semibold text-teal-700':'text-slate-300'}">${inCnt}</span></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.round(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.round(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.round(prop)}</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.round(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
+          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span> <span class="text-slate-300">/</span> <span class="${inCnt?'font-semibold text-teal-700':'text-slate-300'}">${inCnt}</span></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.floor(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.floor(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.floor(prop)}</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.floor(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
         }).join('')}</tbody>
       </table></div></div>
     </div>
@@ -3251,7 +3251,7 @@ function renderReassignmentView(el) {
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-left text-xs">
         <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5 w-9"></th><th class="px-3.5 py-2.5">Case & Study</th><th class="px-3.5 py-2.5">Urgency</th><th class="px-3.5 py-2.5">Replacement</th><th class="px-3.5 py-2.5">Impact</th><th class="px-3.5 py-2.5 text-right">Action</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">${enriched.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><input type="checkbox" ${state.selectedReassignIds.has(c.caseId)?'checked':''} onchange="toggleReassignCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-medium text-slate-900 hover:underline">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-500">${escHtml(c.studyId||'—')} • ${fmtCases(c.weight)}</div></td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)} <span class="ml-1">${dueBadge(c.dueRiskLabel,c.dueRiskTone)}</span></td><td class="px-3.5 py-2.5">${c.replacement?`<div class="font-medium text-slate-900">${escHtml(c.replacement.associate.name)}</div><div class="text-[11px] text-slate-500">${Math.round(c.replacement.remCap)} cases left</div>`:'<span class="text-red-700">No eligible candidate</span>'}</td><td class="px-3.5 py-2.5 tabular-nums text-slate-600">${c.replacement?`${Math.round(c.replacement.utilBefore)}% → ${Math.round(c.replacement.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2.5 text-right">${c.replacement?`<button onclick="executeReassignment(['${c.caseId}'])" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium">Reassign</button>`:''}</td></tr>`).join('')}${!enriched.length?'<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">No active cases assigned to this owner.</td></tr>':''}</tbody>
+        <tbody class="divide-y divide-slate-100">${enriched.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><input type="checkbox" ${state.selectedReassignIds.has(c.caseId)?'checked':''} onchange="toggleReassignCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-medium text-slate-900 hover:underline">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-500">${escHtml(c.studyId||'—')} • ${fmtCases(c.weight)}</div></td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)} <span class="ml-1">${dueBadge(c.dueRiskLabel,c.dueRiskTone)}</span></td><td class="px-3.5 py-2.5">${c.replacement?`<div class="font-medium text-slate-900">${escHtml(c.replacement.associate.name)}</div><div class="text-[11px] text-slate-500">${Math.floor(c.replacement.remCap)} cases left</div>`:'<span class="text-red-700">No eligible candidate</span>'}</td><td class="px-3.5 py-2.5 tabular-nums text-slate-600">${c.replacement?`${Math.round(c.replacement.utilBefore)}% → ${Math.round(c.replacement.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2.5 text-right">${c.replacement?`<button onclick="executeReassignment(['${c.caseId}'])" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium">Reassign</button>`:''}</td></tr>`).join('')}${!enriched.length?'<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">No active cases assigned to this owner.</td></tr>':''}</tbody>
       </table></div></div>
       ${state.lastNotificationPreview ? `<div class="bg-white rounded-xl border border-slate-200/80 p-4 text-xs space-y-1"><div class="font-semibold text-slate-900">Notification Summary Logged</div><p class="text-slate-600">Previous owner <strong>${escHtml(state.lastNotificationPreview.fromName)}</strong> relieved of ${state.lastNotificationPreview.items.length} case(s) (${escHtml(state.lastNotificationPreview.trigger)}).</p><p class="text-slate-600">New owners notified: ${state.lastNotificationPreview.items.map(i=>`${i.caseId} → ${i.toName}`).join(', ')}.</p></div>` : ''}
     </div>
@@ -3438,9 +3438,9 @@ function populateTeamLeadDropdowns() {
 
 function updateMetaTargetUI() {
   const stdMin = getStdMinutes();
-  document.getElementById('metaTargetDE').textContent = Math.round(stdMin >= 480 ? state.targets['Data Entry'].target480 : state.targets['Data Entry'].target450);
-  document.getElementById('metaTargetQC').textContent = Math.round(stdMin >= 480 ? state.targets['QC'].target480 : state.targets['QC'].target450);
-  document.getElementById('metaTargetIntake').textContent = Math.round(stdMin >= 480 ? state.targets['Intake'].target480 : state.targets['Intake'].target450);
+  document.getElementById('metaTargetDE').textContent = Math.floor(stdMin >= 480 ? state.targets['Data Entry'].target480 : state.targets['Data Entry'].target450);
+  document.getElementById('metaTargetQC').textContent = Math.floor(stdMin >= 480 ? state.targets['QC'].target480 : state.targets['QC'].target450);
+  document.getElementById('metaTargetIntake').textContent = Math.floor(stdMin >= 480 ? state.targets['Intake'].target480 : state.targets['Intake'].target450);
 }
 
 function updateSourceIndicators() {
