@@ -372,7 +372,7 @@
             <div>
               <label class="block text-slate-600 mb-1">Capacity Targets (Extracted from Excel)</label>
               <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 tabular-nums">
-                DE <strong id="metaTargetDE">6.43</strong> • QC <strong id="metaTargetQC">13.00</strong> • Intake <strong id="metaTargetIntake">48.00</strong>
+                DE <strong id="metaTargetDE">6</strong> • QC <strong id="metaTargetQC">13</strong>
               </div>
             </div>
           </div>
@@ -571,8 +571,7 @@ const state = {
   rules: JSON.parse(JSON.stringify(DEFAULT_RULES)),
   targets: {
     'Data Entry': { target450: 6.43, target480: 6.86, aht: 70 },
-    'QC': { target450: 13.0, target480: 14.0, aht: 34 },
-    'Intake': { target450: 48.0, target480: 51.2, aht: 9.4 }
+    'QC': { target450: 13.0, target480: 14.0, aht: 34 }
   },
   shrinkage: 0.10,
   associates: [],
@@ -992,9 +991,6 @@ function parseCapacitySheet(sheet) {
       } else if (role.includes('quality')) {
         state.targets['QC'].target450 = Number(targetVal.toFixed(2));
         state.targets['QC'].target480 = Number((targetVal * 480 / 450).toFixed(2));
-      } else if (ws.includes('intake') || role.includes('intake')) {
-        state.targets['Intake'].target450 = Number(targetVal.toFixed(2));
-        state.targets['Intake'].target480 = Number((targetVal * 480 / 450).toFixed(2));
       }
     }
   }
@@ -1074,7 +1070,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
 function enrichAssociate(raw) {
   const stdMin = getStdMinutes();
   const roleNorm = (raw.role || '').toLowerCase();
-  const workflowCategory = roleNorm.includes('quality') ? 'QC' : (roleNorm.includes('intake') || roleNorm.includes('book')) ? 'Intake' : 'Data Entry';
+  const workflowCategory = roleNorm.includes('quality') ? 'QC' : 'Data Entry';
   const baseTarget = stdMin >= 480 ? state.targets[workflowCategory].target480 : state.targets[workflowCategory].target450;
   const st = normalizeStatus(raw.status);
   return {
@@ -1107,6 +1103,11 @@ function parseMasterSheet(sheet, fileName) {
       tenure = joinISO ? Math.max(0, Number(((new Date() - new Date(joinISO)) / (365.25 * 86400000)).toFixed(2))) : 0;
     } else tenure = Number(tenure.toFixed(2));
 
+    const wsRaw = cleanStr(getVal(r, ['workstream'], 10)) || 'Data Entry';
+    const roleRaw = cleanStr(getVal(r, ['current role', 'role'], 13)) || 'Drug Safety Associate (Case processor)';
+    const wsRoleLow = `${wsRaw} ${roleRaw}`.toLowerCase();
+    if ((wsRoleLow.includes('intake') || wsRoleLow.includes('book')) && !wsRoleLow.includes('data entry') && !wsRoleLow.includes('quality') && !wsRoleLow.includes('case processor')) continue;
+
     parsed.push(enrichAssociate({
       empId, name,
       status: normalizeStatus(getVal(r, ['status'], 0)),
@@ -1114,8 +1115,8 @@ function parseMasterSheet(sheet, fileName) {
       city: titleCase(getVal(r, ['city'], 7)),
       country: titleCase(getVal(r, ['country'], 8)) || 'India',
       teamAlignment: cleanStr(getVal(r, ['team alignment'], 9)) || 'Clinical Trial',
-      workstream: cleanStr(getVal(r, ['workstream'], 10)) || 'Data Entry',
-      role: cleanStr(getVal(r, ['current role', 'role'], 13)) || 'Drug Safety Associate (Case processor)',
+      workstream: wsRaw,
+      role: roleRaw,
       secondaryRole: cleanStr(getVal(r, ['secondary role'], 14)),
       crossTrained: cleanStr(getVal(r, ['crossed trained team', 'cross trained team'], 16)),
       crossCert: cleanStr(getVal(r, ['cross trained certification status'], 19)),
@@ -2231,7 +2232,6 @@ function exportFullWorkbook() {
       'Associate': a.name, 'Team Lead': a.teamLead, 'Primary Workflow': a.workflowCategory,
       'DE Cases': owned.filter(c => state.masterTracker[c.caseId].workflow === 'Data Entry').length,
       'QC Cases': owned.filter(c => state.masterTracker[c.caseId].workflow === 'QC').length,
-      'Intake Cases': owned.filter(c => state.masterTracker[c.caseId].workflow === 'Intake').length,
       'Total Load (cases)': Number(owned.reduce((s, c) => s + computeCaseWeight(c), 0).toFixed(2)),
       'Capacity (cases)': getProratedCapacity(a)
     };
@@ -2453,13 +2453,13 @@ function renderD3WorkloadChart(containerId, items) {
   svg.append('g').attr('transform', `translate(0,${height - margin.bottom})`).call(d3.axisBottom(x).ticks(4).tickFormat(d => d + '%')).call(g => g.select('.domain').attr('stroke', '#e2e8f0')).call(g => g.selectAll('text').attr('fill', '#64748b').attr('font-size', '10px'));
   svg.append('g').attr('transform', `translate(${margin.left - 8},0)`).call(d3.axisLeft(y).tickSize(0)).call(g => g.select('.domain').remove()).call(g => g.selectAll('text').attr('fill', '#334155').attr('font-size', '10.5px').text(d => d.length > 18 ? d.slice(0, 17) + '…' : d));
 
-  const wfBarColor = d => d.workflowCategory === 'QC' ? '#7c3aed' : d.workflowCategory === 'Intake' ? '#0d9488' : '#2563eb';
+  const wfBarColor = d => d.workflowCategory === 'QC' ? '#7c3aed' : '#2563eb';
 
   // Proposed (Pending Approval) bar behind/extending approved load
   svg.selectAll('rect.bar-proj').data(items).join('rect')
     .attr('x', margin.left).attr('y', d => y(d.name))
     .attr('width', d => Math.max(0, x(d.projUtil ?? d.util) - margin.left)).attr('height', y.bandwidth()).attr('rx', 3)
-    .attr('fill', d => d.workflowCategory === 'QC' ? '#c4b5fd' : d.workflowCategory === 'Intake' ? '#99f6e4' : '#93c5fd')
+    .attr('fill', d => d.workflowCategory === 'QC' ? '#c4b5fd' : '#93c5fd')
     .attr('class', 'cursor-pointer')
     .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
     .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.floor(d.load)} / ${Math.floor(d.cap)} cases (${Math.round(d.util)}%)`))
@@ -2695,7 +2695,6 @@ function renderDashboard(el) {
               </div>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-blue-600"></span>DE</span>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-violet-600"></span>QC</span>
-              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-teal-600"></span>Intake</span>
             </div>
           </div>
           <div id="d3WorkloadChart"></div>
@@ -2731,14 +2730,14 @@ function renderDashboard(el) {
   `;
 
   // Render all 5 D3 Charts
-  const wfDemand = { 'Data Entry': 0, 'QC': 0, 'Intake': 0 };
+  const wfDemand = { 'Data Entry': 0, 'QC': 0 };
   state.rawCases.forEach(c => {
     const s = (c.workflowState || '').toLowerCase();
-    const wCat = (s.includes('quality') || s.includes('qc')) ? 'QC' : s.includes('intake') ? 'Intake' : s.includes('data entry') ? 'Data Entry' : null;
+    const wCat = (s.includes('quality') || s.includes('qc')) ? 'QC' : s.includes('data entry') ? 'Data Entry' : null;
     if (!wCat) return;
-    if (wCat === 'Intake' || evaluateStep2Filters(c, wCat).inScope) wfDemand[wCat] += computeCaseWeight(c);
+    if (evaluateStep2Filters(c, wCat).inScope) wfDemand[wCat] += computeCaseWeight(c);
   });
-  const capDemRows = ['Data Entry', 'QC', 'Intake'].map(wCat => ({
+  const capDemRows = ['Data Entry', 'QC'].map(wCat => ({
     workflow: wCat,
     capacity: podAssocs.filter(a => a.workflowCategory === wCat && a.certStatus.toLowerCase() === 'certified' && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave).reduce((s, a) => s + getProratedCapacity(a), 0),
     demand: wfDemand[wCat]
@@ -2765,13 +2764,13 @@ function renderDashboard(el) {
   const wfMap = {};
   state.rawCases.forEach(c => {
     const s = (c.workflowState || '').toLowerCase();
-    const wCat = (s.includes('quality') || s.includes('qc')) ? 'QC' : s.includes('intake') ? 'Intake' : s.includes('data entry') ? 'Data Entry' : null;
-    if (!wCat || (wCat !== 'Intake' && !evaluateStep2Filters(c, wCat).inScope)) return;
+    const wCat = (s.includes('quality') || s.includes('qc')) ? 'QC' : s.includes('data entry') ? 'Data Entry' : null;
+    if (!wCat || !evaluateStep2Filters(c, wCat).inScope) return;
     const k = (c.workflowState || 'Unspecified').replace(/_/g, ' ');
     wfMap[k] = (wfMap[k] || 0) + 1;
   });
-  const wfColors = { 'Data Entry Standard': '#2563eb', 'Data Entry STANDARD': '#2563eb', 'Data Entry Bolus': '#3b82f6', 'Case QC STANDARD': '#7c3aed', 'Quality Review': '#7c3aed', 'Data Entry QC': '#8b5cf6', 'Intake': '#0d9488' };
-  renderD3SimpleBar('d3WorkflowChart', Object.entries(wfMap).map(([label, value]) => ({ label, value, color: wfColors[label] || (label.toLowerCase().includes('qc') ? '#7c3aed' : label.toLowerCase().includes('intake') ? '#0d9488' : '#2563eb') })), {
+  const wfColors = { 'Data Entry Standard': '#2563eb', 'Data Entry STANDARD': '#2563eb', 'Data Entry Bolus': '#3b82f6', 'Case QC STANDARD': '#7c3aed', 'Quality Review': '#7c3aed', 'Data Entry QC': '#8b5cf6' };
+  renderD3SimpleBar('d3WorkflowChart', Object.entries(wfMap).map(([label, value]) => ({ label, value, color: wfColors[label] || (label.toLowerCase().includes('qc') ? '#7c3aed' : '#2563eb') })), {
     onClick: d => {
       state.workbenchFilter.workflow = 'ALL';
       state.workbenchFilter.workflowState = d.label;
@@ -3181,22 +3180,21 @@ function renderCapacityView(el) {
         <div class="flex flex-wrap items-center gap-2">
           <input id="capSearchInput" type="text" value="${escHtml(f.search)}" oninput="state.capFilter.search=this.value; preserveFocusRender('capSearchInput', ()=>renderCapacityView(document.getElementById('slotCapacity')||document.getElementById('mainContent')))" placeholder="Search associate, employee #, lead..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
           <select onchange="state.capFilter.teamLead=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Leads</option>${leads.map(l=>`<option value="${escHtml(l)}" ${f.teamLead===l?'selected':''}>${escHtml(l)}</option>`).join('')}</select>
-          <select onchange="state.capFilter.role=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Workflows</option><option value="Data Entry" ${f.role==='Data Entry'?'selected':''}>Data Entry</option><option value="QC" ${f.role==='QC'?'selected':''}>QC</option><option value="Intake" ${f.role==='Intake'?'selected':''}>Intake</option></select>
+          <select onchange="state.capFilter.role=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Workflows</option><option value="Data Entry" ${f.role==='Data Entry'?'selected':''}>Data Entry</option><option value="QC" ${f.role==='QC'?'selected':''}>QC</option></select>
           <select onchange="state.capFilter.cert=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Certifications</option>${certs.map(c=>`<option value="${escHtml(c)}" ${f.cert===c?'selected':''}>${escHtml(c)}</option>`).join('')}</select>
           <select onchange="state.capFilter.status=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Statuses</option><option value="Active" ${f.status==='Active'?'selected':''}>Active</option><option value="Notice Period" ${f.status==='Notice Period'?'selected':''}>Notice Period</option><option value="Long Leave" ${f.status==='Long Leave'?'selected':''}>Long Leave</option></select>
         </div>
         <span class="text-slate-500">Showing <strong class="text-slate-900">${rows.length}</strong> of ${allAssocs.length}</span>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto max-h-[68vh]"><table class="w-full text-left text-xs">
-        <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Associate</th><th class="px-3.5 py-2.5">Team Lead</th><th class="px-3.5 py-2.5">Role & Status</th><th class="px-3.5 py-2.5">Tenure</th><th class="px-3.5 py-2.5 text-center">DE / QC / Intake</th><th class="px-3.5 py-2.5">Daily Case Capacity</th><th class="px-3.5 py-2.5">Load / Utilization</th><th class="px-3.5 py-2.5 text-right">Controls</th></tr></thead>
+        <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Associate</th><th class="px-3.5 py-2.5">Team Lead</th><th class="px-3.5 py-2.5">Role & Status</th><th class="px-3.5 py-2.5">Tenure</th><th class="px-3.5 py-2.5 text-center">DE / QC</th><th class="px-3.5 py-2.5">Daily Case Capacity</th><th class="px-3.5 py-2.5">Load / Utilization</th><th class="px-3.5 py-2.5 text-right">Controls</th></tr></thead>
         <tbody class="divide-y divide-slate-100">${rows.map(a => {
           const cap = getProratedCapacity(a), load = loadMap[a.empId] || 0, prop = propMap[a.empId] || 0, rem = Math.max(0, cap - load - prop), util = cap > 0 ? Math.min(150, (load / cap) * 100) : 0, projUtil = cap > 0 ? Math.min(150, ((load + prop) / cap) * 100) : 0;
           const owned = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId);
           const deCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'Data Entry').length;
           const qcCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'QC').length;
-          const inCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'Intake').length;
           const st = a.unplannedLeave ? '<span class="text-red-700 font-medium">Unplanned Leave</span>' : a.status === 'Active' ? '<span class="text-emerald-700 font-medium">Active</span>' : a.status === 'Notice Period' ? `<span class="text-amber-700 font-medium">Notice${a.lwd?` (${a.lwd})`:''}</span>` : '<span class="text-slate-500">Long Leave</span>';
-          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span> <span class="text-slate-300">/</span> <span class="${inCnt?'font-semibold text-teal-700':'text-slate-300'}">${inCnt}</span></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.floor(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.floor(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.floor(prop)}</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.floor(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
+          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.floor(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.floor(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.floor(prop)}</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.floor(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
         }).join('')}</tbody>
       </table></div></div>
     </div>
@@ -3441,7 +3439,6 @@ function updateMetaTargetUI() {
   const stdMin = getStdMinutes();
   document.getElementById('metaTargetDE').textContent = Math.floor(stdMin >= 480 ? state.targets['Data Entry'].target480 : state.targets['Data Entry'].target450);
   document.getElementById('metaTargetQC').textContent = Math.floor(stdMin >= 480 ? state.targets['QC'].target480 : state.targets['QC'].target450);
-  document.getElementById('metaTargetIntake').textContent = Math.floor(stdMin >= 480 ? state.targets['Intake'].target480 : state.targets['Intake'].target450);
 }
 
 function updateSourceIndicators() {
@@ -3539,7 +3536,7 @@ function renderOverviewPage(main) {
         </section>
       ` : ''}
       <section id="sec-capacity" class="scroll-mt-16 space-y-3">
-        ${sectionHeaderHtml('Resource Capacity & Associate Workload', 'Availability, certifications, and DE / QC / Intake case counts per associate')}
+        ${sectionHeaderHtml('Resource Capacity & Associate Workload', 'Availability, certifications, and DE / QC case counts per associate')}
         <div id="slotCapacity"></div>
       </section>
       <section id="sec-summary" class="scroll-mt-16 space-y-3">
