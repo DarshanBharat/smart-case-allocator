@@ -576,6 +576,8 @@ const state = {
   auditLog: [],
   selectedWorkbenchIds: new Set(),
   selectedReassignIds: new Set(),
+  selectedReleaseIds: new Set(),
+  releaseFilter: { search: '', owner: 'ALL' },
   reassignOwnerId: '',
   reassignTrigger: 'Unplanned Leave',
   lastNotificationPreview: null,
@@ -1655,15 +1657,27 @@ function executeReassignment(caseIds) {
   showToast(`Reassigned ${moved.length} case${moved.length===1?'':'s'}`, 'emerald');
 }
 
-function releaseCaseToQC(caseId) {
+function releaseCaseToQC(caseId, silent = false) {
   const raw = state.rawCases.find(x => x.caseId === caseId); if (!raw) return;
   const oldOwner = state.masterTracker[caseId]?.ownerName || 'Unassigned', ts = new Date().toISOString();
-  raw.workflowState = 'Quality Review'; raw.assignedOwnerId = ''; raw.acceptanceStatus = 'Unassigned';
+  raw.workflowState = 'Case QC_STANDARD'; raw.assignedOwnerId = ''; raw.acceptanceStatus = 'Unassigned';
   raw.history = raw.history || []; raw.history.push({ ts, event: 'Released DE to QC', owner: 'QC Queue', by: getActiveTeamLead(), note: `Released from ${oldOwner}` });
   delete state.masterTracker[caseId];
+  state.selectedReleaseIds.delete(caseId);
   logAudit({ action: 'CASE_RELEASED', caseId, oldOwner: `${oldOwner} (DE)`, newOwner: 'QC Queue', reason: 'Moved from Data Entry to QC' });
+  if (!silent) {
+    runAssignmentEngine();
+    showToast(`Released ${caseId} to QC queue`, 'emerald');
+  }
+}
+
+function bulkReleaseToQC() {
+  const ids = Array.from(state.selectedReleaseIds);
+  if (!ids.length) { showToast('Select at least one case to release.', 'amber'); return; }
+  ids.forEach(cid => releaseCaseToQC(cid, true));
+  state.selectedReleaseIds.clear();
   runAssignmentEngine();
-  showToast(`Released ${caseId} to QC queue`, 'emerald');
+  showToast(`Released ${ids.length} case${ids.length === 1 ? '' : 's'} to QC queue`, 'emerald');
 }
 
 function openMissingDataModal(caseId) {
@@ -2684,16 +2698,84 @@ function renderAssociateSummary(el) {
     const weight = owned.reduce((s, c) => s + computeCaseWeight(c), 0), prop = propMap[a.empId] || 0, cap = getProratedCapacity(a);
     return { a, de: owned.filter(c=>state.masterTracker[c.caseId].workflow==='Data Entry').length, qc: owned.filter(c=>state.masterTracker[c.caseId].workflow==='QC').length, intake: owned.filter(c=>state.masterTracker[c.caseId].workflow==='Intake').length, weight, prop, cap, util: cap > 0 ? (weight / cap) * 100 : 0, projUtil: cap > 0 ? ((weight + prop) / cap) * 100 : 0 };
   }).sort((x, y) => (y.weight + y.prop) - (x.weight + x.prop) || x.a.name.localeCompare(y.a.name));
-  const deActive = state.rawCases.filter(c => state.masterTracker[c.caseId]?.workflow === 'Data Entry');
+  const deActiveAll = state.rawCases.filter(c => state.masterTracker[c.caseId]?.workflow === 'Data Entry');
+  const relOwners = [...new Set(deActiveAll.map(c => state.masterTracker[c.caseId]?.ownerName).filter(Boolean))].sort();
+  const rf = state.releaseFilter;
+  const deActive = deActiveAll.filter(c => {
+    const ownerName = state.masterTracker[c.caseId]?.ownerName || '';
+    if (rf.owner !== 'ALL' && ownerName !== rf.owner) return false;
+    if (rf.search && !`${c.caseId} ${c.studyId || ''} ${c.product || ''} ${ownerName}`.toLowerCase().includes(rf.search.toLowerCase())) return false;
+    return true;
+  });
+
   el.innerHTML = `
     <div class="space-y-4">
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto max-h-[68vh]"><table class="w-full text-left text-xs">
         <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Associate</th><th class="px-3.5 py-2.5">Primary Role</th><th class="px-3.5 py-2.5 text-center">DE</th><th class="px-3.5 py-2.5 text-center">QC</th><th class="px-3.5 py-2.5 text-center">Intake</th><th class="px-3.5 py-2.5 text-right">Active / Proposed</th><th class="px-3.5 py-2.5 text-right">Daily Capacity</th><th class="px-3.5 py-2.5">Utilization</th></tr></thead>
         <tbody class="divide-y divide-slate-100">${rows.map(r=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(r.a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(r.a.teamLead)} • ${escHtml(r.a.certStatus)}</div></td><td class="px-3.5 py-2.5 text-slate-600">${escHtml(r.a.workflowCategory)}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.de?'text-slate-900':'text-slate-300'}">${r.de}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.qc?'text-slate-900':'text-slate-300'}">${r.qc}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.intake?'text-slate-900':'text-slate-300'}">${r.intake}</td><td class="px-3.5 py-2.5 text-right tabular-nums font-semibold text-slate-900">${Math.round(r.weight)}${r.prop > 0 ? ` <span class="text-indigo-600 font-medium">+${Math.round(r.prop)}</span>` : ''}</td><td class="px-3.5 py-2.5 text-right tabular-nums text-slate-500">${Math.round(r.cap)} cases</td><td class="px-3.5 py-2.5"><div class="flex items-center gap-2"><div class="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,r.projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${r.util>95?'bg-red-600':r.util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,r.util)}%"></div></div><span class="tabular-nums text-[11px] ${r.prop>0?'text-indigo-700 font-medium':'text-slate-600'}">${Math.round(r.prop>0?r.projUtil:r.util)}%</span></div></td></tr>`).join('')}</tbody>
       </table></div></div>
-      ${deActive.length ? `<div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2.5 text-xs"><div class="font-semibold text-slate-900">Case Release (Data Entry → QC)</div><div class="flex flex-wrap gap-2">${deActive.map(c=>`<div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70"><span class="font-mono font-medium text-slate-900">${escHtml(c.caseId)}</span><span class="text-slate-500">${escHtml(state.masterTracker[c.caseId].ownerName.split(' ').slice(0,2).join(' '))}</span><button onclick="releaseCaseToQC('${c.caseId}')" class="text-slate-900 font-semibold hover:underline">Release →</button></div>`).join('')}</div></div>` : ''}
+      ${deActiveAll.length ? `
+        <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-slate-900">Case Release (Data Entry → QC)</span>
+              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium tabular-nums">${deActive.length} of ${deActiveAll.length}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" value="${escHtml(rf.search)}" oninput="state.releaseFilter.search=this.value; renderAssociateSummary(document.getElementById('slotSummary')||document.getElementById('mainContent'))" placeholder="Search case, study, owner..." class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 w-48">
+              <select onchange="state.releaseFilter.owner=this.value; renderAssociateSummary(document.getElementById('slotSummary')||document.getElementById('mainContent'))" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-[180px]">
+                <option value="ALL">All DE Owners</option>
+                ${relOwners.map(o => `<option value="${escHtml(o)}" ${rf.owner===o?'selected':''}>${escHtml(o)}</option>`).join('')}
+              </select>
+              <button onclick="bulkReleaseToQC()" ${state.selectedReleaseIds.size ? '' : 'disabled'} class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-medium transition">Release Selected (${state.selectedReleaseIds.size})</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto max-h-80">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500">
+                <tr>
+                  <th class="px-3.5 py-2 w-9"><input type="checkbox" onchange="toggleSelectAllRelease(this.checked)" ${deActive.length && deActive.every(c => state.selectedReleaseIds.has(c.caseId)) ? 'checked' : ''} class="rounded border-slate-300"></th>
+                  <th class="px-3.5 py-2">Case ID & Study</th>
+                  <th class="px-3.5 py-2">Priority & Due</th>
+                  <th class="px-3.5 py-2">Current DE Owner</th>
+                  <th class="px-3.5 py-2">Status</th>
+                  <th class="px-3.5 py-2 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${deActive.map(c => {
+                  const mt = state.masterTracker[c.caseId];
+                  const ev = state.evaluatedCases.find(x => x.caseId === c.caseId) || evaluatePriority(c);
+                  return `<tr class="hover:bg-slate-50/80">
+                    <td class="px-3.5 py-2"><input type="checkbox" ${state.selectedReleaseIds.has(c.caseId)?'checked':''} onchange="toggleReleaseCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
+                    <td class="px-3.5 py-2"><button onclick="openCaseDrawer('${c.caseId}')" class="font-mono font-medium text-slate-900 hover:underline">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-400">${escHtml(c.studyId || '—')} • ${escHtml(c.product || '—')}</div></td>
+                    <td class="px-3.5 py-2">${priorityBadge(ev.priority, ev.tieBreakRank)} <span class="ml-1 text-[11px] text-slate-500 tabular-nums">${c.regDueDate || c.kpiDueDate || '—'}</span></td>
+                    <td class="px-3.5 py-2 font-medium text-slate-800">${escHtml(mt.ownerName)}</td>
+                    <td class="px-3.5 py-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">${escHtml(mt.acceptanceStatus || 'Active')}</span></td>
+                    <td class="px-3.5 py-2 text-right"><button onclick="releaseCaseToQC('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Release to QC →</button></td>
+                  </tr>`;
+                }).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No Data Entry cases match this filter.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : ''}
     </div>
   `;
+}
+function toggleReleaseCase(cid, checked) { checked ? state.selectedReleaseIds.add(cid) : state.selectedReleaseIds.delete(cid); renderAssociateSummary(document.getElementById('slotSummary') || document.getElementById('mainContent')); }
+function toggleSelectAllRelease(checked) {
+  const rf = state.releaseFilter;
+  const visible = state.rawCases.filter(c => {
+    const mt = state.masterTracker[c.caseId];
+    if (!mt || mt.workflow !== 'Data Entry') return false;
+    if (rf.owner !== 'ALL' && mt.ownerName !== rf.owner) return false;
+    if (rf.search && !`${c.caseId} ${c.studyId || ''} ${c.product || ''} ${mt.ownerName}`.toLowerCase().includes(rf.search.toLowerCase())) return false;
+    return true;
+  });
+  if (checked) visible.forEach(c => state.selectedReleaseIds.add(c.caseId));
+  else visible.forEach(c => state.selectedReleaseIds.delete(c.caseId));
+  renderAssociateSummary(document.getElementById('slotSummary') || document.getElementById('mainContent'));
 }
 
 function renderAuditView(el) {
