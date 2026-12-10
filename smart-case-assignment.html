@@ -88,7 +88,12 @@
 
             <button onclick="openUploadModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">
               <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-              <span class="hidden sm:inline">Excel</span>
+              <span class="hidden sm:inline">Input Files</span>
+            </button>
+
+            <button id="btnNavDownloadTracker" onclick="exportMasterTrackerWorkbook()" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100/70 text-blue-800 font-medium transition whitespace-nowrap shrink-0" title="Download updated Master Tracker with all assignments & changes">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span class="hidden md:inline">Master Tracker</span>
             </button>
 
             <button id="btnRunEngine" onclick="runAssignmentEngine()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium transition whitespace-nowrap shrink-0">
@@ -2134,10 +2139,14 @@ function exportMasterTrackerWorkbook() {
   state.rawCases.forEach(c => { rawMap[c.caseId] = c; });
   const evalMap = {};
   state.evaluatedCases.forEach(c => { evalMap[c.caseId] = c; });
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
 
   const rows = entries.map(([cid, mt]) => {
     const raw = rawMap[cid] || {};
     const ev = evalMap[cid] || {};
+    const hist = raw.history || [];
+    const lastHist = hist.length ? hist[hist.length - 1] : null;
     return {
       'Case ID': cid,
       'Owner ID': mt.ownerId || '',
@@ -2147,14 +2156,17 @@ function exportMasterTrackerWorkbook() {
       'Priority': ev.priority || '',
       'Study ID': raw.studyId || '',
       'Product': raw.product || '',
+      'Run ID': mt.runId || state.runId || '',
       'Assigned At': mt.assignedAt || '',
-      'Accepted At': mt.acceptedAt || ''
+      'Accepted At': mt.acceptedAt || '',
+      'Last Action': lastHist ? `${lastHist.event}${lastHist.note ? ' — ' + lastHist.note : ''}` : (mt.acceptanceStatus || 'Tracked')
     };
   });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Master_Tracker');
-  XLSX.writeFile(wb, `Master_Tracker_${TODAY_STR}.xlsx`);
-  showToast(`Downloaded Master_Tracker_${TODAY_STR}.xlsx (${rows.length} cases)`, 'emerald');
+  const fname = `Master_Tracker_${TODAY_STR}_${hhmm}.xlsx`;
+  XLSX.writeFile(wb, fname);
+  showToast(`Downloaded ${fname} (${rows.length} cases)`, 'emerald');
 }
 
 function exportFullWorkbook() {
@@ -3432,6 +3444,7 @@ function updateSourceIndicators() {
   }
   const hasAny = hasMaster() || hasWorklist() || hasTracker();
   document.getElementById('btnDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
+  document.getElementById('btnNavDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
   document.getElementById('btnRunEngine').disabled = !(hasMaster() && hasWorklist() && hasTracker());
   document.getElementById('btnSidebarExport')?.classList.toggle('hidden', !hasAny);
   document.getElementById('runIdBadge').textContent = state.runId || 'No run';
