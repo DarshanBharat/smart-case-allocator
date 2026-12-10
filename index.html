@@ -563,7 +563,7 @@ const state = {
   reassignOwnerId: '',
   reassignTrigger: 'Unplanned Leave',
   lastNotificationPreview: null,
-  workbenchFilter: { workflow: 'ALL', workflowState: 'ALL', priority: 'ALL', status: 'ALL', dueBucket: 'ALL', search: '', showExcluded: false },
+  workbenchFilter: { workflow: 'ALL', workflowState: 'ALL', priority: 'ALL', status: 'ALL', dueBucket: 'ALL', owner: 'ALL', search: '', showExcluded: false, reportType: 'ALL', clinicalClass: 'ALL', causality: 'ALL', tag: 'ALL', seriousness: 'ALL', pastedList: '', showDedicatedPanel: false, showReassignPanel: false },
   dedFilter: {
     search: '', reportType: 'ALL', clinicalClass: 'ALL', workflowState: 'ALL',
     priority: 'ALL', seriousness: 'ALL', causality: 'ALL', tag: 'ALL', owner: 'ALL',
@@ -717,7 +717,7 @@ const VIEW_TO_PAGE = {
   prioritization: { page: 'dashboard', section: 'sec-workbench' },
   capacity: { page: 'dashboard', section: 'sec-capacity' },
   summary: { page: 'dashboard', section: 'sec-summary' },
-  reassignment: { page: 'dashboard', section: 'sec-reassignment' },
+  reassignment: { page: 'dashboard', section: 'sec-workbench' },
   governance: { page: 'governance', section: null },
   exceptions: { page: 'governance', section: 'sec-exceptions' },
   detail: { page: 'governance', section: 'sec-detail' },
@@ -1794,6 +1794,41 @@ function executeReassignment(caseIds) {
   showToast(`Reassigned ${moved.length} case${moved.length===1?'':'s'}`, 'emerald');
 }
 
+function executeWorkbenchBulkReassign() {
+  const rows = getFilteredWorkbenchRows();
+  const targets = (state.selectedWorkbenchIds.size
+    ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId))
+    : rows).filter(c => !!(state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId));
+  if (!targets.length) { showToast('No assigned cases in current filter/selection to reassign.', 'amber'); return; }
+  const ts = new Date().toISOString(), loadMap = computeActiveWorkloadMap(), moved = [];
+  for (const ev of targets) {
+    const cid = ev.caseId;
+    const raw = state.rawCases.find(x => x.caseId === cid); if (!raw) continue;
+    const curOwnerId = state.masterTracker[cid]?.ownerId || ev.currentOwnerId || '';
+    const curOwnerName = state.masterTracker[cid]?.ownerName || ev.currentOwnerName || 'Previous Owner';
+    const pRes = evaluatePriority(raw), weight = computeCaseWeight(raw);
+    const caseWf = state.masterTracker[cid]?.workflow || ev.workflowCategory || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
+    const pool = state.associates.filter(a => a.empId !== curOwnerId)
+      .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
+      .filter(m => m.eligible).sort((a, b) => b.remCap - a.remCap);
+    if (!pool.length) continue;
+    const newAssoc = pool[0].associate;
+    state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
+    raw.assignedOwnerId = newAssoc.empId; raw.acceptanceStatus = 'Reassigned';
+    raw.history = raw.history || []; raw.history.push({ ts, event: `Reassigned (${state.reassignTrigger})`, owner: newAssoc.name, by: getActiveTeamLead(), note: `From ${curOwnerName}` });
+    if (curOwnerId) loadMap[curOwnerId] = Math.max(0, (loadMap[curOwnerId] || 0) - weight);
+    loadMap[newAssoc.empId] = (loadMap[newAssoc.empId] || 0) + weight;
+    moved.push({ caseId: cid, fromName: curOwnerName, toName: newAssoc.name, priority: pRes.priority });
+    logAudit({ action: 'REASSIGNED', caseId: cid, oldOwner: curOwnerName, newOwner: newAssoc.name, reason: state.reassignTrigger, assignedAt: ts });
+  }
+  if (!moved.length) { showToast('No eligible replacement found.', 'rose'); return; }
+  state.selectedWorkbenchIds.clear();
+  const fromSummary = [...new Set(moved.map(m => m.fromName))].join(', ');
+  state.lastNotificationPreview = { ts, trigger: state.reassignTrigger, fromName: fromSummary, approver: getActiveTeamLead(), items: moved };
+  runAssignmentEngine();
+  showToast(`Reassigned ${moved.length} case${moved.length===1?'':'s'}`, 'emerald');
+}
+
 function releaseCaseToQC(caseId, silent = false) {
   const raw = state.rawCases.find(x => x.caseId === caseId); if (!raw) return;
   const oldOwner = state.masterTracker[caseId]?.ownerName || 'Unassigned', ts = new Date().toISOString();
@@ -2614,6 +2649,10 @@ function getFilteredWorkbenchBaseRows() {
   const tokens = (f.pastedList || '').split(/[\n,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
   return state.evaluatedCases.filter(c => {
     if (wfSel !== 'ALL' && c.workflowCategory !== wfSel) return false;
+    if (f.owner && f.owner !== 'ALL') {
+      const oid = state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId || '';
+      if (oid !== f.owner) return false;
+    }
     if (f.dueBucket !== 'ALL' && c.dueBucket !== f.dueBucket) return false;
     if (f.workflowState && f.workflowState !== 'ALL' && (c.workflowState || '').replace(/_/g, ' ').toLowerCase() !== f.workflowState.toLowerCase()) return false;
     if (tokens.length && !tokens.some(t => c.caseId.toLowerCase().includes(t) || c.studyId.toLowerCase().includes(t))) return false;
@@ -2663,9 +2702,11 @@ function renderWorkbench(el) {
   const rows = getFilteredWorkbenchRows();
   const pendingRec = state.evaluatedCases.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).length;
   const activeAssocs = state.associates.filter(a => a.status === 'Active' || a.status === 'Notice Period');
+  const ownersWithCases = state.associates.filter(a => a.unplannedLeave || state.rawCases.some(c => state.masterTracker[c.caseId]?.ownerId === a.empId));
   const uniq = fn => [...new Set(state.evaluatedCases.map(fn))].filter(Boolean).sort();
   const extraCount = [f.reportType, f.clinicalClass, f.causality, f.tag, f.seriousness].filter(v => v && v !== 'ALL').length + ((f.pastedList || '').trim() ? 1 : 0);
   const dedAssignCount = state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)).length : rows.length;
+  const reassignCount = (state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)) : rows).filter(c => !!(state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId)).length;
 
   el.innerHTML = `
     <div class="space-y-3.5">
@@ -2685,7 +2726,14 @@ function renderWorkbench(el) {
             <button onclick="state.workbenchFilter.workflow='QC'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
           </div>
           <input type="text" value="${escHtml(f.search)}" oninput="state.workbenchFilter.search=this.value; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
-                 placeholder="Search case, study, product, associate..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
+                 placeholder="Search case, study, product, associate..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-56">
+          <select onchange="state.workbenchFilter.owner=this.value; state.selectedWorkbenchIds.clear(); renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-[190px]">
+            <option value="ALL">All Owners</option>
+            ${ownersWithCases.map(a => {
+              const cnt = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId).length;
+              return `<option value="${a.empId}" ${f.owner===a.empId?'selected':''}>${escHtml(a.name)} (${cnt})${a.unplannedLeave?' — Leave':''}</option>`;
+            }).join('')}
+          </select>
           <select onchange="state.workbenchFilter.status=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
             <option value="ALL" ${f.status==='ALL'?'selected':''}>All Statuses</option>
             <option value="PENDING" ${f.status==='PENDING'?'selected':''}>Pending Approval</option>
@@ -2702,9 +2750,37 @@ function renderWorkbench(el) {
         </div>
         <div class="flex items-center gap-2 text-xs">
           ${pendingRec > 0 ? `<button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Pending (${pendingRec})`}</button>` : ''}
-          <button onclick="setView('reassignment')" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Bulk Reassign →</button>
+          <button onclick="state.workbenchFilter.showReassignPanel=!state.workbenchFilter.showReassignPanel; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
+                  class="px-3.5 py-1.5 rounded-lg font-medium transition ${f.showReassignPanel?'bg-indigo-600 text-white':'bg-slate-900 hover:bg-slate-800 text-white'}">Bulk Reassign</button>
         </div>
       </div>
+
+      ${f.showReassignPanel ? `
+        <div class="bg-indigo-50/50 rounded-xl border border-indigo-200/80 p-4 space-y-3 text-xs">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+            <div>
+              <label class="block font-medium text-slate-700 mb-1">Affected Owner</label>
+              <select onchange="state.workbenchFilter.owner=this.value; state.selectedWorkbenchIds.clear(); renderAll()" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white">
+                <option value="ALL" ${f.owner==='ALL'?'selected':''}>All Filtered Owners</option>
+                ${ownersWithCases.map(a => {
+                  const cnt = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId).length;
+                  return `<option value="${a.empId}" ${f.owner===a.empId?'selected':''}>${escHtml(a.name)} (${cnt} cases)${a.unplannedLeave?' — Unplanned Leave':''}</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block font-medium text-slate-700 mb-1">Reassignment Reason</label>
+              <select onchange="state.reassignTrigger=this.value" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white">
+                ${['Unplanned Leave','Shift Change','Capacity Reduction','Extended Non-Acceptance','Technical Access Issue','Priority Escalation'].map(t=>`<option value="${t}" ${state.reassignTrigger===t?'selected':''}>${t}</option>`).join('')}
+              </select>
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <button onclick="executeWorkbenchBulkReassign()" class="w-full md:w-auto px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Reassign ${state.selectedWorkbenchIds.size ? `Selected (${reassignCount})` : `Filtered (${reassignCount})`}</button>
+            </div>
+          </div>
+          ${state.lastNotificationPreview ? `<div class="bg-white rounded-lg border border-indigo-100 p-3 text-[11px] text-slate-600 space-y-0.5"><div class="font-semibold text-slate-900">Notification Summary Logged (${escHtml(state.lastNotificationPreview.trigger)})</div><div>Previous owner(s) <strong>${escHtml(state.lastNotificationPreview.fromName)}</strong> relieved of ${state.lastNotificationPreview.items.length} case(s) → ${state.lastNotificationPreview.items.slice(0, 8).map(i=>`${i.caseId} → ${i.toName}`).join(', ')}${state.lastNotificationPreview.items.length>8?` +${state.lastNotificationPreview.items.length-8} more`:''}.</div></div>` : ''}
+        </div>
+      ` : ''}
 
       ${f.showDedicatedPanel ? `
         <div class="bg-slate-50/80 rounded-xl border border-slate-200/90 p-4 space-y-3 text-xs">
@@ -2956,8 +3032,8 @@ function renderExceptionsView(el) {
           let btn = '';
           if (e.type === 'Missing Data') btn = `<button onclick="openMissingDataModal('${e.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Fix Data</button>`;
           else if (e.type === 'No Eligible Associate' || e.type === 'Capacity Exceeded') btn = `<button onclick="openOverrideModal('${e.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Override</button>`;
-          else if (e.type === 'Acceptance Pending') btn = `<button onclick="markCaseAccepted('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium">Accept</button><button onclick="state.reassignOwnerId='${e.ownerId}'; state.reassignTrigger='Extended Non-Acceptance'; setView('reassignment')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign</button>`;
-          else if (e.type === 'Unplanned Leave') btn = `<button onclick="state.reassignOwnerId='${e.ownerId}'; state.reassignTrigger='Unplanned Leave'; setView('reassignment')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign Cases</button>`;
+          else if (e.type === 'Acceptance Pending') btn = `<button onclick="markCaseAccepted('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium">Accept</button><button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Extended Non-Acceptance'; setView('reassignment')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign</button>`;
+          else if (e.type === 'Unplanned Leave') btn = `<button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Unplanned Leave'; setView('reassignment')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign Cases</button>`;
           else if (e.type === 'Source Report Stale / Failed') btn = `<button onclick="approveFallbackReport()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Authorize Fallback</button>`;
           else if (e.caseId && e.caseId !== 'All Worklist') btn = `<button onclick="openCaseDrawer('${e.caseId}')" class="px-3 py-1.5 rounded-lg border border-slate-200 font-medium">Inspect</button>`;
           const dot = e.severity === 'Critical' ? 'bg-red-600' : e.severity === 'High' ? 'bg-amber-500' : 'bg-slate-400';
@@ -3265,13 +3341,12 @@ function renderOverviewPage(main) {
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
         <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
         <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
-        ${hasWorklist() ? `<button onclick="scrollToSection('sec-reassignment')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Reassignment Workbench</button>` : ''}
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
       ${hasWorklist() ? `
         <section id="sec-workbench" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Assignment Workbench, Filters & Prioritization', 'Ranked P1 / P2 / P3 queue with DE / QC color coding, dedicated routing, and CSV export')}
+          ${sectionHeaderHtml('Assignment & Reassignment Workbench', 'Ranked P1 / P2 / P3 queue with DE / QC color coding, dedicated routing, and bulk reassignment')}
           <div id="slotWorkbench"></div>
         </section>
       ` : ''}
@@ -3283,19 +3358,12 @@ function renderOverviewPage(main) {
         ${sectionHeaderHtml('Case Release (Data Entry → QC)', 'Release completed Data Entry cases directly into the QC queue')}
         <div id="slotSummary"></div>
       </section>
-      ${hasWorklist() ? `
-        <section id="sec-reassignment" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Reassignment Workbench', 'Reallocate cases for unplanned leave, shift changes, or non-acceptance')}
-          <div id="slotReassignment"></div>
-        </section>
-      ` : ''}
     </div>
   `;
   renderDashboard(document.getElementById('slotDashboard'));
   if (hasWorklist()) renderWorkbench(document.getElementById('slotWorkbench'));
   renderCapacityView(document.getElementById('slotCapacity'));
   renderAssociateSummary(document.getElementById('slotSummary'));
-  if (hasWorklist()) renderReassignmentView(document.getElementById('slotReassignment'));
 }
 
 function renderGovernancePage(main) {
