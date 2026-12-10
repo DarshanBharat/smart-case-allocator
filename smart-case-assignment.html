@@ -738,7 +738,7 @@ const VIEW_TO_PAGE = {
   prioritization: { page: 'dashboard', section: 'sec-workbench' },
   capacity: { page: 'dashboard', section: 'sec-capacity' },
   summary: { page: 'dashboard', section: 'sec-summary' },
-  reassignment: { page: 'dashboard', section: 'sec-reassignment' },
+  reassignment: { page: 'dashboard', section: 'sec-workbench' },
   governance: { page: 'governance', section: null },
   exceptions: { page: 'governance', section: 'sec-exceptions' },
   detail: { page: 'governance', section: 'sec-detail' },
@@ -2941,48 +2941,68 @@ function renderWorkbench(el) {
                 <th class="px-3.5 py-2.5">Priority & Triggers</th>
                 <th class="px-3.5 py-2.5">Due (Reg / KPI)</th>
                 <th class="px-3.5 py-2.5">Allocated Owner</th>
+                ${(f.showReassignPanel || f.owner !== 'ALL') ? '<th class="px-3.5 py-2.5">Suggested Replacement</th>' : ''}
                 <th class="px-3.5 py-2.5">Impact</th>
                 <th class="px-3.5 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              ${rows.map(c => {
-                const isQC = c.workflowCategory === 'QC';
-                const wfPill = isQC
-                  ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-violet-50 text-violet-700 border border-violet-200">QC</span>`
-                  : `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">DE</span>`;
-                const ownerCell = c.alreadyAssigned
-                  ? `<div class="font-medium text-slate-900">${escHtml(c.currentOwnerName)}</div><div class="text-[11px] text-emerald-700">${escHtml(c.acceptanceStatus)}</div>`
-                  : c.recommendedOwnerName
-                    ? `<div class="font-medium text-slate-900">${escHtml(c.recommendedOwnerName)}</div><div class="text-[11px] text-slate-500">${escHtml(c.recommendationStatus)}</div>`
-                    : `<div class="font-medium text-red-700">${escHtml(c.recommendationStatus)}</div>`;
-                const impactCell = c.workloadBefore !== null
-                  ? `<div class="tabular-nums text-[11px] text-slate-600">${Math.round(c.workloadBefore)} → <span class="font-semibold text-slate-900">${Math.round(c.workloadAfter)} cases</span> (${Math.round(c.utilAfter)}%)</div>
-                     <div class="w-24 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-full ${c.utilAfter>95?'bg-red-600':isQC?'bg-violet-600':'bg-blue-600'}" style="width:${Math.min(100,c.utilAfter)}%"></div></div>`
-                  : `<span class="text-slate-400 text-[11px]">${c.alreadyAssigned ? 'Tracked' : '—'}</span>`;
-                return `
-                  <tr class="hover:bg-slate-50/80 transition border-l-2 ${isQC?'border-l-violet-500':'border-l-blue-500'}">
-                    <td class="px-3.5 py-3"><input type="checkbox" ${state.selectedWorkbenchIds.has(c.caseId)?'checked':''} onchange="toggleWorkbenchCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
-                    <td class="px-3.5 py-3">
-                      <div class="flex items-center gap-1.5">
-                        <button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left">${escHtml(c.caseId)}</button>
-                        ${wfPill}
-                        ${c.tag ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${escHtml(c.tag)}</span>` : ''}
-                      </div>
-                      <div class="text-[11px] text-slate-500 mt-0.5">${escHtml(c.studyId || 'Missing Study')} • ${escHtml(c.product || '—')}</div>
-                    </td>
-                    <td class="px-3.5 py-3">${priorityBadge(c.priority, c.tieBreakRank)}<div class="text-[11px] text-slate-400 mt-1 max-w-[180px] truncate" title="${escHtml(c.triggers.join(' | '))}">${escHtml(c.triggers[0])}</div></td>
-                    <td class="px-3.5 py-3">${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div></td>
-                    <td class="px-3.5 py-3">${ownerCell}</td>
-                    <td class="px-3.5 py-3">${impactCell}</td>
-                    <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
-                      ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}')" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium">Approve</button>` : ''}
-                      <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Reassign</button>
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-              ${!rows.length ? `<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No cases match these filters.</td></tr>` : ''}
+              ${(() => {
+                const showRepl = f.showReassignPanel || f.owner !== 'ALL';
+                const replLoadMap = showRepl ? computeActiveWorkloadMap() : null;
+                return rows.map(c => {
+                  const isQC = c.workflowCategory === 'QC';
+                  const wfPill = isQC
+                    ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-violet-50 text-violet-700 border border-violet-200">QC</span>`
+                    : `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">DE</span>`;
+                  const ownerCell = c.alreadyAssigned
+                    ? `<div class="font-medium text-slate-900">${escHtml(c.currentOwnerName)}</div><div class="text-[11px] text-emerald-700">${escHtml(c.acceptanceStatus)}</div>`
+                    : c.recommendedOwnerName
+                      ? `<div class="font-medium text-slate-900">${escHtml(c.recommendedOwnerName)}</div><div class="text-[11px] text-slate-500">${escHtml(c.recommendationStatus)}</div>`
+                      : `<div class="font-medium text-red-700">${escHtml(c.recommendationStatus)}</div>`;
+                  let replCell = '';
+                  if (showRepl) {
+                    const curOwnerId = state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId || '';
+                    if (!curOwnerId) {
+                      replCell = `<td class="px-3.5 py-3 text-[11px] text-slate-400">—</td>`;
+                    } else {
+                      const caseWf = state.masterTracker[c.caseId]?.workflow || c.workflowCategory || 'Data Entry';
+                      const pool = state.associates.filter(a => a.empId !== curOwnerId)
+                        .map(a => evaluateEligibilityForCase(c, a, caseWf, replLoadMap, null))
+                        .filter(m => m.eligible).sort((a, b) => b.remCap - a.remCap);
+                      const r = pool[0];
+                      replCell = `<td class="px-3.5 py-3">${r ? `<div class="font-medium text-indigo-700">${escHtml(r.associate.name)}</div><div class="text-[11px] text-slate-500 tabular-nums">${Math.round(r.remCap)} left • ${Math.round(r.utilBefore)}% → ${Math.round(r.utilAfter)}%</div>` : `<span class="text-[11px] text-red-700 font-medium">No eligible candidate</span>`}</td>`;
+                    }
+                  }
+                  const impactCell = c.workloadBefore !== null
+                    ? `<div class="tabular-nums text-[11px] text-slate-600">${Math.round(c.workloadBefore)} → <span class="font-semibold text-slate-900">${Math.round(c.workloadAfter)} cases</span> (${Math.round(c.utilAfter)}%)</div>
+                       <div class="w-24 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden"><div class="h-full ${c.utilAfter>95?'bg-red-600':isQC?'bg-violet-600':'bg-blue-600'}" style="width:${Math.min(100,c.utilAfter)}%"></div></div>`
+                    : `<span class="text-slate-400 text-[11px]">${c.alreadyAssigned ? 'Tracked' : '—'}</span>`;
+                  return `
+                    <tr class="hover:bg-slate-50/80 transition border-l-2 ${isQC?'border-l-violet-500':'border-l-blue-500'}">
+                      <td class="px-3.5 py-3"><input type="checkbox" ${state.selectedWorkbenchIds.has(c.caseId)?'checked':''} onchange="toggleWorkbenchCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
+                      <td class="px-3.5 py-3">
+                        <div class="flex items-center gap-1.5">
+                          <button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left">${escHtml(c.caseId)}</button>
+                          ${wfPill}
+                          ${c.tag ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${escHtml(c.tag)}</span>` : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">${escHtml(c.studyId || 'Missing Study')} • ${escHtml(c.product || '—')}</div>
+                      </td>
+                      <td class="px-3.5 py-3">${priorityBadge(c.priority, c.tieBreakRank)}<div class="text-[11px] text-slate-400 mt-1 max-w-[180px] truncate" title="${escHtml(c.triggers.join(' | '))}">${escHtml(c.triggers[0])}</div></td>
+                      <td class="px-3.5 py-3">${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div></td>
+                      <td class="px-3.5 py-3">${ownerCell}</td>
+                      ${replCell}
+                      <td class="px-3.5 py-3">${impactCell}</td>
+                      <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
+                        ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}')" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium">Approve</button>` : ''}
+                        <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Reassign</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('');
+              })()}
+              ${!rows.length ? `<tr><td colspan="${(f.showReassignPanel || f.owner !== 'ALL') ? 8 : 7}" class="px-4 py-10 text-center text-slate-400">No cases match these filters.</td></tr>` : ''}
             </tbody>
           </table>
         </div>
@@ -3454,7 +3474,6 @@ function renderOverviewPage(main) {
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
         <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
         <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
-        ${hasWorklist() ? `<button onclick="scrollToSection('sec-reassignment')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Reassignment Workbench</button>` : ''}
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
@@ -3472,19 +3491,12 @@ function renderOverviewPage(main) {
         ${sectionHeaderHtml('Case Release (Data Entry → QC)', 'Release completed Data Entry cases directly into the QC queue')}
         <div id="slotSummary"></div>
       </section>
-      ${hasWorklist() ? `
-        <section id="sec-reassignment" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Reassignment Workbench', 'Reallocate cases for unplanned leave, shift changes, or non-acceptance')}
-          <div id="slotReassignment"></div>
-        </section>
-      ` : ''}
     </div>
   `;
   renderDashboard(document.getElementById('slotDashboard'));
   if (hasWorklist()) renderWorkbench(document.getElementById('slotWorkbench'));
   renderCapacityView(document.getElementById('slotCapacity'));
   renderAssociateSummary(document.getElementById('slotSummary'));
-  if (hasWorklist()) renderReassignmentView(document.getElementById('slotReassignment'));
 }
 
 function renderGovernancePage(main) {
