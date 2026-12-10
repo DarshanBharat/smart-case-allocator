@@ -747,13 +747,9 @@ function handleFileUpload(file, mode) {
         state.activeView = 'dashboard';
         closeUploadModal();
         runAssignmentEngine();
-      } else if (hasMaster() && !hasWorklist()) {
-        state.activeView = 'capacity';
+      } else {
         saveSession();
         renderAll();
-      } else {
-        state.activeView = 'dashboard';
-        runAssignmentEngine();
       }
       showToast(`Imported ${file.name}`, 'emerald');
     } catch (err) {
@@ -2131,38 +2127,45 @@ function getPodAssociates() {
 }
 
 function renderOnboarding(el) {
+  const mDone = hasMaster(), wDone = hasWorklist();
   el.innerHTML = `
     <div class="max-w-3xl mx-auto py-8 sm:py-12 space-y-6">
       <div class="space-y-1.5">
-        <h2 class="text-xl font-semibold text-slate-900 tracking-tight">Upload your Excel workbooks to begin</h2>
-        <p class="text-sm text-slate-500">All files stay local in your browser and clear automatically on page refresh. Workload defaults to flat <strong>1 case per unit</strong> (switchable to Weighted Mode in Rules).</p>
+        <h2 class="text-xl font-semibold text-slate-900 tracking-tight">Upload both Excel workbooks to begin</h2>
+        <p class="text-sm text-slate-500">Upload your Resource Master and ARGUS Worklist below. Once both files are loaded, cases auto-allocate and open in Overview. All files stay local and clear on page refresh.</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div id="dropOnboardMaster" ondragover="handleDragOver(event,'dropOnboardMaster')" ondragleave="handleDragLeave(event,'dropOnboardMaster')" ondrop="handleDrop(event,'master')"
              onclick="document.getElementById('fileOnboardMaster').click()"
-             class="bg-white border border-dashed border-slate-300 hover:border-slate-500 rounded-xl p-6 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
+             class="bg-white border ${mDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-6 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
           <input id="fileOnboardMaster" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'master'); this.value='';" />
           <div class="space-y-2">
-            <div class="text-sm font-semibold text-slate-900">1. Resource & Capacity Master</div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold text-slate-900">1. Resource & Capacity Master</div>
+              ${mDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">Required</span>'}
+            </div>
             <p class="text-xs text-slate-500 leading-relaxed">Drop <code class="bg-slate-100 px-1 rounded text-slate-700">HC_Master_Data*.xlsx</code>. Parses <code class="text-slate-700">Master Sheet</code>, <code class="text-slate-700">Capacity - 450</code>, and <code class="text-slate-700">Volume Sheet</code>.</p>
           </div>
-          <div class="pt-4 text-xs font-medium text-slate-900">Select or drop .xlsx file →</div>
+          <div class="pt-4 text-xs font-medium ${mDone ? 'text-emerald-700' : 'text-slate-900'}">${mDone ? `✓ ${escHtml(state.masterFileName)} (${state.associates.length} associates) — Click to replace` : 'Select or drop .xlsx file →'}</div>
         </div>
         <div id="dropOnboardWorklist" ondragover="handleDragOver(event,'dropOnboardWorklist')" ondragleave="handleDragLeave(event,'dropOnboardWorklist')" ondrop="handleDrop(event,'worklist')"
              onclick="document.getElementById('fileOnboardWorklist').click()"
-             class="bg-white border border-dashed border-slate-300 hover:border-slate-500 rounded-xl p-6 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
+             class="bg-white border ${wDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-6 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
           <input id="fileOnboardWorklist" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'worklist'); this.value='';" />
           <div class="space-y-2">
-            <div class="text-sm font-semibold text-slate-900">2. ARGUS Worklist</div>
-            <p class="text-xs text-slate-500 leading-relaxed">Drop your daily ARGUS export (<code class="text-slate-700">.xlsx</code> / <code class="text-slate-700">.csv</code>) with automatic header detection and editable column mapping.</p>
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold text-slate-900">2. ARGUS Worklist</div>
+              ${wDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">Required</span>'}
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">Drop <code class="bg-slate-100 px-1 rounded text-slate-700">Workflow_Dashboard_V9.xlsx</code> or your daily ARGUS export (<code class="text-slate-700">.xlsx</code> / <code class="text-slate-700">.csv</code>).</p>
           </div>
-          <div class="pt-4 text-xs font-medium text-slate-900">Select or drop .xlsx / .csv file →</div>
+          <div class="pt-4 text-xs font-medium ${wDone ? 'text-emerald-700' : 'text-slate-900'}">${wDone ? `✓ ${escHtml(state.worklistFileName)} (${state.rawCases.length} rows) — Click to replace` : 'Select or drop .xlsx / .csv file →'}</div>
         </div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-        <span>Need sample data for a demo or the expected column layout?</span>
+        <span>Need sample files or the standalone offline HTML?</span>
         <div class="flex flex-wrap items-center gap-2">
-          <button onclick="downloadDemoWorklist()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Download Demo Worklist (.xlsx)</button>
+          <a href="./downloads/" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Open Downloads Page</a>
           <button onclick="downloadBlankWorklistTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Blank Template (.xlsx)</button>
         </div>
       </div>
@@ -2601,11 +2604,15 @@ function renderCapacityView(el) {
         <span class="text-slate-500">Showing <strong class="text-slate-900">${rows.length}</strong> of ${podAssocs.length}</span>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto max-h-[68vh]"><table class="w-full text-left text-xs">
-        <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Associate</th><th class="px-3.5 py-2.5">Workflow & Cert</th><th class="px-3.5 py-2.5">Status</th><th class="px-3.5 py-2.5">Tenure</th><th class="px-3.5 py-2.5">Avail Min</th><th class="px-3.5 py-2.5">Daily Capacity</th><th class="px-3.5 py-2.5">Load / Remaining</th><th class="px-3.5 py-2.5 text-right">Controls</th></tr></thead>
+        <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Associate</th><th class="px-3.5 py-2.5">Role & Status</th><th class="px-3.5 py-2.5">Tenure</th><th class="px-3.5 py-2.5 text-center">DE / QC / Intake</th><th class="px-3.5 py-2.5">Avail Min</th><th class="px-3.5 py-2.5">Daily Capacity</th><th class="px-3.5 py-2.5">Load / Utilization</th><th class="px-3.5 py-2.5 text-right">Controls</th></tr></thead>
         <tbody class="divide-y divide-slate-100">${rows.map(a => {
           const cap = getProratedCapacity(a), load = loadMap[a.empId] || 0, prop = propMap[a.empId] || 0, rem = Math.max(0, cap - load - prop), util = cap > 0 ? Math.min(150, (load / cap) * 100) : 0, projUtil = cap > 0 ? Math.min(150, ((load + prop) / cap) * 100) : 0;
+          const owned = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId);
+          const deCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'Data Entry').length;
+          const qcCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'QC').length;
+          const inCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'Intake').length;
           const st = a.unplannedLeave ? '<span class="text-red-700 font-medium">Unplanned Leave</span>' : a.status === 'Active' ? '<span class="text-emerald-700 font-medium">Active</span>' : a.status === 'Notice Period' ? `<span class="text-amber-700 font-medium">Notice${a.lwd?` (${a.lwd})`:''}</span>` : '<span class="text-slate-500">Long Leave</span>';
-          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.teamLead)} • ${escHtml(a.city||'—')}</div></td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)}</div><div class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-500'}">${escHtml(a.certStatus)}</div></td><td class="px-3.5 py-2.5">${st}</td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5"><input type="number" min="0" max="600" step="30" value="${a.availableMinutes}" onchange="updateAssocMinutes('${a.empId}',this.value)" class="w-16 border border-slate-200 rounded-md px-1.5 py-1 text-center tabular-nums"></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.round(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px]"><span class="text-slate-700 font-medium">${Math.round(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.round(prop)} prop</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.round(rem)} left</span></div><div class="w-28 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
+          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.teamLead)} • ${escHtml(a.city||'—')}</div></td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-slate-900':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-indigo-700':'text-slate-300'}">${qcCnt}</span> <span class="text-slate-300">/</span> <span class="${inCnt?'font-semibold text-teal-700':'text-slate-300'}">${inCnt}</span></td><td class="px-3.5 py-2.5"><input type="number" min="0" max="600" step="30" value="${a.availableMinutes}" onchange="updateAssocMinutes('${a.empId}',this.value)" class="w-16 border border-slate-200 rounded-md px-1.5 py-1 text-center tabular-nums"></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.round(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.round(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.round(prop)}</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.round(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
         }).join('')}</tbody>
       </table></div></div>
     </div>
@@ -2692,12 +2699,6 @@ function renderPrioritizationView(el) {
 
 function renderAssociateSummary(el) {
   if (!hasMaster()) { renderOnboarding(el); return; }
-  const propMap = computeProposedWorkloadMap();
-  const rows = getPodAssociates().map(a => {
-    const owned = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId);
-    const weight = owned.reduce((s, c) => s + computeCaseWeight(c), 0), prop = propMap[a.empId] || 0, cap = getProratedCapacity(a);
-    return { a, de: owned.filter(c=>state.masterTracker[c.caseId].workflow==='Data Entry').length, qc: owned.filter(c=>state.masterTracker[c.caseId].workflow==='QC').length, intake: owned.filter(c=>state.masterTracker[c.caseId].workflow==='Intake').length, weight, prop, cap, util: cap > 0 ? (weight / cap) * 100 : 0, projUtil: cap > 0 ? ((weight + prop) / cap) * 100 : 0 };
-  }).sort((x, y) => (y.weight + y.prop) - (x.weight + x.prop) || x.a.name.localeCompare(y.a.name));
   const deActiveAll = state.rawCases.filter(c => state.masterTracker[c.caseId]?.workflow === 'Data Entry');
   const relOwners = [...new Set(deActiveAll.map(c => state.masterTracker[c.caseId]?.ownerName).filter(Boolean))].sort();
   const rf = state.releaseFilter;
@@ -2708,14 +2709,13 @@ function renderAssociateSummary(el) {
     return true;
   });
 
+  if (!deActiveAll.length) {
+    el.innerHTML = `<div class="bg-white rounded-xl border border-slate-200/80 p-8 text-center text-xs text-slate-400">No active Data Entry cases to release to QC.</div>`;
+    return;
+  }
+
   el.innerHTML = `
-    <div class="space-y-4">
-      <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto max-h-[68vh]"><table class="w-full text-left text-xs">
-        <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Associate</th><th class="px-3.5 py-2.5">Primary Role</th><th class="px-3.5 py-2.5 text-center">DE</th><th class="px-3.5 py-2.5 text-center">QC</th><th class="px-3.5 py-2.5 text-center">Intake</th><th class="px-3.5 py-2.5 text-right">Active / Proposed</th><th class="px-3.5 py-2.5 text-right">Daily Capacity</th><th class="px-3.5 py-2.5">Utilization</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">${rows.map(r=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><div class="font-medium text-slate-900">${escHtml(r.a.name)}</div><div class="text-[11px] text-slate-400">${escHtml(r.a.teamLead)} • ${escHtml(r.a.certStatus)}</div></td><td class="px-3.5 py-2.5 text-slate-600">${escHtml(r.a.workflowCategory)}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.de?'text-slate-900':'text-slate-300'}">${r.de}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.qc?'text-slate-900':'text-slate-300'}">${r.qc}</td><td class="px-3.5 py-2.5 text-center tabular-nums font-medium ${r.intake?'text-slate-900':'text-slate-300'}">${r.intake}</td><td class="px-3.5 py-2.5 text-right tabular-nums font-semibold text-slate-900">${Math.round(r.weight)}${r.prop > 0 ? ` <span class="text-indigo-600 font-medium">+${Math.round(r.prop)}</span>` : ''}</td><td class="px-3.5 py-2.5 text-right tabular-nums text-slate-500">${Math.round(r.cap)} cases</td><td class="px-3.5 py-2.5"><div class="flex items-center gap-2"><div class="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,r.projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${r.util>95?'bg-red-600':r.util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,r.util)}%"></div></div><span class="tabular-nums text-[11px] ${r.prop>0?'text-indigo-700 font-medium':'text-slate-600'}">${Math.round(r.prop>0?r.projUtil:r.util)}%</span></div></td></tr>`).join('')}</tbody>
-      </table></div></div>
-      ${deActiveAll.length ? `
-        <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
+    <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
           <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex items-center gap-2">
               <span class="font-semibold text-slate-900">Case Release (Data Entry → QC)</span>
@@ -2759,8 +2759,6 @@ function renderAssociateSummary(el) {
             </table>
           </div>
         </div>
-      ` : ''}
-    </div>
   `;
 }
 function toggleReleaseCase(cid, checked) { checked ? state.selectedReleaseIds.add(cid) : state.selectedReleaseIds.delete(cid); renderAssociateSummary(document.getElementById('slotSummary') || document.getElementById('mainContent')); }
@@ -2958,14 +2956,14 @@ function renderPeoplePage(main) {
   main.innerHTML = `
     <div class="space-y-6">
       <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
-        <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Resource Capacity (${state.associates.length})</button>
-        <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Associate Summary & DE → QC Release</button>
+        <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Resource Capacity & Workload (${state.associates.length})</button>
+        <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-reassignment')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Reassignment Workbench</button>` : ''}
       </div>
 
       <section id="sec-capacity" class="scroll-mt-16"><div id="slotCapacity"></div></section>
       <section id="sec-summary" class="scroll-mt-16 space-y-3">
-        ${sectionHeaderHtml('Associate Summary & Case Release', 'Workload rollup across DE, QC, and Intake workflows')}
+        ${sectionHeaderHtml('Case Release (Data Entry → QC)', 'Release completed Data Entry cases directly into the QC queue')}
         <div id="slotSummary"></div>
       </section>
       ${hasWorklist() ? `
@@ -3015,7 +3013,7 @@ function renderAll() {
   updateSourceIndicators();
   renderSidebar();
   const main = document.getElementById('mainContent');
-  if (!hasMaster() && !hasWorklist()) { document.getElementById('pageTitle').textContent = 'Import Workbooks'; renderOnboarding(main); return; }
+  if (!hasMaster() || !hasWorklist()) { document.getElementById('pageTitle').textContent = 'Import Workbooks'; renderOnboarding(main); return; }
   const page = (VIEW_TO_PAGE[state.activeView] || { page: 'dashboard' }).page;
   state.activeView = page;
   document.getElementById('pageTitle').textContent = VIEW_TITLES[page] || 'Smart Case Allocation';
