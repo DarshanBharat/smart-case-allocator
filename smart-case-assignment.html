@@ -1674,7 +1674,7 @@ function openAssocDrawer(empId) {
               <td class="px-3 py-2.5">${priorityBadge(c.priority, c.tieBreakRank)}</td>
               <td class="px-3 py-2.5">${dueBadge(c.dueRiskLabel, c.dueRiskTone)}</td>
               <td class="px-3 py-2.5 text-[11px] text-slate-600">${escHtml(c.mtStatus)}</td>
-              <td class="px-3 py-2.5 text-right"><button onclick="closeAssocDrawer(); openOverrideModal('${c.caseId}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-800">Reassign</button></td>
+              <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="closeAssocDrawer(); openCaseDrawer('${c.caseId}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700">Explain</button><button onclick="closeAssocDrawer(); openOverrideModal('${c.caseId}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-800">Reassign</button></td>
             </tr>`;
           }).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No cases currently assigned to ${escHtml(a.name)}.</td></tr>`}
         </tbody>
@@ -3045,6 +3045,7 @@ function renderWorkbench(el) {
                       <td class="px-3.5 py-3">${impactCell}</td>
                       <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
                         ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}')" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium">Approve</button>` : ''}
+                        <button onclick="openCaseDrawer('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium">Explain</button>
                         <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Reassign</button>
                       </td>
                     </tr>
@@ -3522,6 +3523,7 @@ function renderOverviewPage(main) {
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
         <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
         <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
+        ${hasWorklist() ? `<button onclick="scrollToSection('sec-explanation')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Explanation</button>` : ''}
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
@@ -3539,12 +3541,19 @@ function renderOverviewPage(main) {
         ${sectionHeaderHtml('Case Release (Data Entry → QC)', 'Release completed Data Entry cases directly into the QC queue')}
         <div id="slotSummary"></div>
       </section>
+      ${hasWorklist() ? `
+        <section id="sec-explanation" class="scroll-mt-16 space-y-3">
+          ${sectionHeaderHtml('Case Explanation & Eligibility Matrix', 'Priority triggers, Step 2.1–2.6 filter checks, and Step 6 associate eligibility breakdown')}
+          <div id="slotCaseDetailOverview"></div>
+        </section>
+      ` : ''}
     </div>
   `;
   renderDashboard(document.getElementById('slotDashboard'));
   if (hasWorklist()) renderWorkbench(document.getElementById('slotWorkbench'));
   renderCapacityView(document.getElementById('slotCapacity'));
   renderAssociateSummary(document.getElementById('slotSummary'));
+  if (hasWorklist()) renderCaseDetail(document.getElementById('slotCaseDetailOverview'));
 }
 
 function renderGovernancePage(main) {
