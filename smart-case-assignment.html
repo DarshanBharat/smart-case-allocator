@@ -724,7 +724,7 @@ const NAV_GROUPS = [
 const VIEW_TO_PAGE = {
   dashboard: { page: 'dashboard', section: null },
   workbench: { page: 'dashboard', section: 'sec-workbench' },
-  dedicated: { page: 'dashboard', section: 'sec-dedicated' },
+  dedicated: { page: 'dashboard', section: 'sec-workbench' },
   prioritization: { page: 'dashboard', section: 'sec-workbench' },
   capacity: { page: 'capacity', section: null },
   summary: { page: 'capacity', section: 'sec-summary' },
@@ -1687,7 +1687,10 @@ function executeDedicatedBulkAssign() {
   const assocId = document.getElementById('dedTargetAssoc')?.value, tag = document.getElementById('dedTargetTag')?.value || 'Dedicated', saveRule = document.getElementById('dedSaveRule')?.checked;
   const assoc = state.associates.find(a => a.empId === assocId);
   if (!assoc) { showToast('Select an associate.', 'amber'); return; }
-  const list = getFilteredDedicatedCases();
+  const filtered = typeof getFilteredWorkbenchRows === 'function' ? getFilteredWorkbenchRows() : getFilteredDedicatedCases();
+  const list = state.selectedWorkbenchIds.size
+    ? filtered.filter(c => state.selectedWorkbenchIds.has(c.caseId))
+    : filtered;
   if (!list.length) { showToast('No matching cases to assign.', 'amber'); return; }
   const ts = new Date().toISOString();
   list.forEach(c => {
@@ -1698,12 +1701,14 @@ function executeDedicatedBulkAssign() {
     if (raw) { raw.assignedOwnerId = assoc.empId; raw.tag = tag; raw.acceptanceStatus = 'Assigned (Dedicated)'; raw.history = raw.history || []; raw.history.push({ ts, event: `Dedicated (${tag})`, owner: assoc.name, by: getActiveTeamLead(), note: `Prev: ${prev}` }); }
     logAudit({ action: 'DEDICATED_ASSIGN', caseId: c.caseId, oldOwner: prev, newOwner: assoc.name, reason: `Dedicated: ${tag}`, assignedAt: ts });
   });
-  if (saveRule && state.dedFilter.pastedList.trim()) {
-    state.dedFilter.pastedList.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean).forEach(tok => {
+  const pasted = (state.workbenchFilter.pastedList || state.dedFilter.pastedList || '').trim();
+  if (saveRule && pasted) {
+    pasted.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean).forEach(tok => {
       const isCase = state.rawCases.some(c => c.caseId.toLowerCase() === tok.toLowerCase());
       state.dedicatedRules.push({ id: `DR-${Date.now()}-${Math.floor(Math.random()*999)}`, matchType: isCase ? 'Case' : 'Study', pattern: tok, associateId: assoc.empId, tag });
     });
   }
+  state.selectedWorkbenchIds.clear();
   runAssignmentEngine();
   showToast(`Assigned ${list.length} case${list.length===1?'':'s'} to ${assoc.name}`, 'emerald');
 }
@@ -2498,20 +2503,29 @@ function renderDashboard(el) {
   renderD3WorkloadChart('d3WorkloadChart', wlItems);
 }
 
-function renderWorkbench(el) {
-  if (!hasWorklist()) { renderNeedsWorklistCard(el, 'Assignment Workbench'); return; }
+function getFilteredWorkbenchBaseRows() {
   const f = state.workbenchFilter;
   const wfSel = f.workflow || 'ALL';
-  const baseRows = state.evaluatedCases.filter(c => {
+  const tokens = (f.pastedList || '').split(/[\n,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+  return state.evaluatedCases.filter(c => {
     if (wfSel !== 'ALL' && c.workflowCategory !== wfSel) return false;
     if (f.dueBucket !== 'ALL' && c.dueBucket !== f.dueBucket) return false;
     if (f.workflowState && f.workflowState !== 'ALL' && (c.workflowState || '').replace(/_/g, ' ').toLowerCase() !== f.workflowState.toLowerCase()) return false;
+    if (tokens.length && !tokens.some(t => c.caseId.toLowerCase().includes(t) || c.studyId.toLowerCase().includes(t))) return false;
+    if (f.reportType && f.reportType !== 'ALL' && c.reportType !== f.reportType) return false;
+    if (f.clinicalClass && f.clinicalClass !== 'ALL' && (c.clinicalClass || '(blank)') !== f.clinicalClass) return false;
+    if (f.seriousness && f.seriousness !== 'ALL' && (c.seriousness || '(blank)') !== f.seriousness) return false;
+    const cNorm = (c.causality || '').trim().toLowerCase();
+    if (f.causality === 'YES_OR_BLANK' && !(cNorm === '' || cNorm === 'yes' || cNorm.includes('related'))) return false;
+    else if (f.causality && f.causality !== 'ALL' && f.causality !== 'YES_OR_BLANK' && (c.causality || '(blank)') !== f.causality) return false;
+    if (f.tag && f.tag !== 'ALL' && (c.tag || '(none)') !== f.tag) return false;
     return true;
   });
-  const p1Cnt = baseRows.filter(c => c.priority === 'P1').length;
-  const p2Cnt = baseRows.filter(c => c.priority === 'P2').length;
-  const p3Cnt = baseRows.filter(c => c.priority === 'P3').length;
-  const rows = baseRows.filter(c => {
+}
+
+function getFilteredWorkbenchRows() {
+  const f = state.workbenchFilter;
+  return getFilteredWorkbenchBaseRows().filter(c => {
     if (f.priority !== 'ALL' && c.priority !== f.priority) return false;
     if (f.status === 'PENDING' && c.alreadyAssigned) return false;
     if (f.status === 'ASSIGNED' && !c.alreadyAssigned) return false;
@@ -2519,7 +2533,34 @@ function renderWorkbench(el) {
     if (f.search && !`${c.caseId} ${c.studyId} ${c.product} ${c.recommendedOwnerName} ${c.currentOwnerName} ${c.triggers.join(' ')}`.toLowerCase().includes(f.search.toLowerCase())) return false;
     return true;
   });
+}
+
+function applyWorkbenchPreset(p) {
+  state.workbenchFilter.tag = 'ALL';
+  state.workbenchFilter.causality = 'ALL';
+  state.workbenchFilter.pastedList = '';
+  state.workbenchFilter.reportType = 'ALL';
+  state.workbenchFilter.clinicalClass = 'ALL';
+  state.workbenchFilter.seriousness = 'ALL';
+  if (['EOSU','Safety Acquisition','Line Listing','Bulk Corrections'].includes(p)) state.workbenchFilter.tag = p;
+  if (p === 'YES_OR_BLANK') state.workbenchFilter.causality = 'YES_OR_BLANK';
+  renderAll();
+}
+
+function renderWorkbench(el) {
+  if (!hasWorklist()) { renderNeedsWorklistCard(el, 'Assignment Workbench'); return; }
+  const f = state.workbenchFilter;
+  const wfSel = f.workflow || 'ALL';
+  const baseRows = getFilteredWorkbenchBaseRows();
+  const p1Cnt = baseRows.filter(c => c.priority === 'P1').length;
+  const p2Cnt = baseRows.filter(c => c.priority === 'P2').length;
+  const p3Cnt = baseRows.filter(c => c.priority === 'P3').length;
+  const rows = getFilteredWorkbenchRows();
   const pendingRec = state.evaluatedCases.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).length;
+  const activeAssocs = state.associates.filter(a => a.status === 'Active' || a.status === 'Notice Period');
+  const uniq = fn => [...new Set(state.evaluatedCases.map(fn))].filter(Boolean).sort();
+  const extraCount = [f.reportType, f.clinicalClass, f.causality, f.tag, f.seriousness].filter(v => v && v !== 'ALL').length + ((f.pastedList || '').trim() ? 1 : 0);
+  const dedAssignCount = state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)).length : rows.length;
 
   el.innerHTML = `
     <div class="space-y-3.5">
@@ -2552,6 +2593,11 @@ function renderWorkbench(el) {
             <option value="ASSIGNED" ${f.status==='ASSIGNED'?'selected':''}>Assigned</option>
             <option value="HELD" ${f.status==='HELD'?'selected':''}>Held</option>
           </select>
+          <button onclick="state.workbenchFilter.showDedicatedPanel=!state.workbenchFilter.showDedicatedPanel; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
+                  class="px-2.5 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.showDedicatedPanel||extraCount?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}">
+            <span>Filters & Dedicated</span>
+            ${extraCount ? `<span class="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">${extraCount}</span>` : ''}
+          </button>
           ${f.dueBucket !== 'ALL' ? `<button onclick="state.workbenchFilter.dueBucket='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium">Due: ${escHtml(f.dueBucket)} &times;</button>` : ''}
           ${f.workflowState && f.workflowState !== 'ALL' ? `<button onclick="state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-medium">Workflow: ${escHtml(f.workflowState)} &times;</button>` : ''}
         </div>
@@ -2561,12 +2607,48 @@ function renderWorkbench(el) {
         </div>
       </div>
 
+      ${f.showDedicatedPanel ? `
+        <div class="bg-slate-50/80 rounded-xl border border-slate-200/90 p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-slate-500 font-medium mr-1">Presets:</span>
+              ${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU'].map(p => `<button onclick="applyWorkbenchPreset('${p}')" class="px-2.5 py-1 rounded-lg border ${f.tag===p?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium">${p}</button>`).join('')}
+              <button onclick="applyWorkbenchPreset('YES_OR_BLANK')" class="px-2.5 py-1 rounded-lg border ${f.causality==='YES_OR_BLANK'?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium">Yes / Blank Causality</button>
+              <button onclick="applyWorkbenchPreset('RESET')" class="px-2 py-1 text-slate-500 hover:text-slate-900">Clear filters</button>
+            </div>
+            <span class="text-[11px] text-slate-500">${rows.length} matching case${rows.length===1?'':'s'}</span>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <div class="lg:col-span-2 space-y-2.5">
+              <textarea rows="2" oninput="state.workbenchFilter.pastedList=this.value; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" placeholder="Paste Study/Protocol IDs or Case IDs (comma or newline separated)..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 font-mono text-xs bg-white">${escHtml(f.pastedList || '')}</textarea>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <select onchange="state.workbenchFilter.reportType=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Report Type: All</option>${uniq(c=>c.reportType).map(v=>`<option value="${escHtml(v)}" ${f.reportType===v?'selected':''}>${escHtml(v)}</option>`).join('')}</select>
+                <select onchange="state.workbenchFilter.clinicalClass=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Class: All</option>${uniq(c=>c.clinicalClass||'(blank)').map(v=>`<option value="${escHtml(v)}" ${f.clinicalClass===v?'selected':''}>${escHtml(v)}</option>`).join('')}</select>
+                <select onchange="state.workbenchFilter.causality=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL" ${f.causality==='ALL'?'selected':''}>Causality: All</option><option value="YES_OR_BLANK" ${f.causality==='YES_OR_BLANK'?'selected':''}>Yes or Blank</option><option value="Yes" ${f.causality==='Yes'?'selected':''}>Yes</option><option value="No" ${f.causality==='No'?'selected':''}>No</option><option value="(blank)" ${f.causality==='(blank)'?'selected':''}>Blank</option></select>
+                <select onchange="state.workbenchFilter.tag=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Category: All</option>${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU','(none)'].map(v=>`<option value="${v}" ${f.tag===v?'selected':''}>${v}</option>`).join('')}</select>
+                <select onchange="state.workbenchFilter.seriousness=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Seriousness: All</option><option value="Serious" ${f.seriousness==='Serious'?'selected':''}>Serious</option><option value="Non-Serious" ${f.seriousness==='Non-Serious'?'selected':''}>Non-Serious</option></select>
+              </div>
+            </div>
+            <div class="bg-white rounded-lg border border-slate-200 p-3 flex flex-col justify-between space-y-2">
+              <div class="space-y-2">
+                <div class="font-semibold text-slate-900">Dedicated Bulk Assignment</div>
+                <select id="dedTargetAssoc" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">${activeAssocs.map(a=>`<option value="${a.empId}">${escHtml(a.name)} (${a.workflowCategory==='Data Entry'?'DE':a.workflowCategory})</option>`).join('')||'<option value="">Upload Resource Master</option>'}</select>
+                <select id="dedTargetTag" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white"><option value="Safety Acquisition">Safety Acquisition</option><option value="Line Listing">Line Listing</option><option value="Bulk Corrections">Bulk Corrections</option><option value="EOSU">EOSU</option><option value="Yes/Blank Causality">Yes or Blank Causality</option></select>
+                <label class="flex items-center gap-2 text-slate-600 cursor-pointer"><input id="dedSaveRule" type="checkbox" class="rounded border-slate-300"><span>Save Study/Case list as persistent rule</span></label>
+              </div>
+              <button onclick="executeDedicatedBulkAssign()" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Assign ${state.selectedWorkbenchIds.size ? `Selected (${dedAssignCount})` : `Filtered (${dedAssignCount})`}</button>
+            </div>
+          </div>
+          ${state.dedicatedRules.length ? `<div class="pt-1 flex flex-wrap items-center gap-1.5"><span class="font-medium text-slate-500">Saved Rules:</span>${state.dedicatedRules.map(r => { const a = state.associates.find(x => x.empId === r.associateId); return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-800 text-[11px]"><strong>${escHtml(r.pattern)}</strong> → ${escHtml(a ? a.name : r.associateId)} <button onclick="removeDedicatedRule('${r.id}')" class="text-slate-400 hover:text-red-600">&times;</button></span>`; }).join('')}</div>` : ''}
+        </div>
+      ` : ''}
+
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
         <div class="overflow-x-auto max-h-[68vh]">
           <table class="w-full text-left text-xs">
             <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500">
               <tr>
-                <th class="px-3.5 py-2.5 w-9"><input type="checkbox" onchange="toggleSelectAllWorkbench(this.checked)" class="rounded border-slate-300"></th>
+                <th class="px-3.5 py-2.5 w-9"><input type="checkbox" onchange="toggleSelectAllWorkbench(this.checked)" ${rows.length && rows.every(c => state.selectedWorkbenchIds.has(c.caseId)) ? 'checked' : ''} class="rounded border-slate-300"></th>
                 <th class="px-3.5 py-2.5">Case & Study</th>
                 <th class="px-3.5 py-2.5">Priority & Triggers</th>
                 <th class="px-3.5 py-2.5">Due (Reg / KPI)</th>
@@ -2593,11 +2675,12 @@ function renderWorkbench(el) {
                   : `<span class="text-slate-400 text-[11px]">${c.alreadyAssigned ? 'Tracked' : '—'}</span>`;
                 return `
                   <tr class="hover:bg-slate-50/80 transition border-l-2 ${isQC?'border-l-violet-500':'border-l-blue-500'}">
-                    <td class="px-3.5 py-3"><input type="checkbox" ${state.selectedWorkbenchIds.has(c.caseId)?'checked':''} ${c.alreadyAssigned||!c.recommendedOwnerId?'disabled':''} onchange="toggleWorkbenchCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
+                    <td class="px-3.5 py-3"><input type="checkbox" ${state.selectedWorkbenchIds.has(c.caseId)?'checked':''} onchange="toggleWorkbenchCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
                     <td class="px-3.5 py-3">
                       <div class="flex items-center gap-1.5">
                         <button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left">${escHtml(c.caseId)}</button>
                         ${wfPill}
+                        ${c.tag ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${escHtml(c.tag)}</span>` : ''}
                       </div>
                       <div class="text-[11px] text-slate-500 mt-0.5">${escHtml(c.studyId || 'Missing Study')} • ${escHtml(c.product || '—')}</div>
                     </td>
@@ -2622,7 +2705,7 @@ function renderWorkbench(el) {
   `;
 }
 function toggleWorkbenchCase(cid, checked) { checked ? state.selectedWorkbenchIds.add(cid) : state.selectedWorkbenchIds.delete(cid); renderWorkbench(document.getElementById('slotWorkbench') || document.getElementById('mainContent')); }
-function toggleSelectAllWorkbench(checked) { state.selectedWorkbenchIds.clear(); if (checked) state.evaluatedCases.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).forEach(c => state.selectedWorkbenchIds.add(c.caseId)); renderWorkbench(document.getElementById('slotWorkbench') || document.getElementById('mainContent')); }
+function toggleSelectAllWorkbench(checked) { state.selectedWorkbenchIds.clear(); if (checked) getFilteredWorkbenchRows().forEach(c => state.selectedWorkbenchIds.add(c.caseId)); renderWorkbench(document.getElementById('slotWorkbench') || document.getElementById('mainContent')); }
 
 function getFilteredDedicatedCases() {
   const f = state.dedFilter;
@@ -3060,20 +3143,15 @@ function renderOverviewPage(main) {
       <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
         <button onclick="scrollToSection('sec-analytics')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Analytics & KPIs</button>
         ${hasWorklist() ? `
-          <button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>
-          <button onclick="scrollToSection('sec-dedicated')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Dedicated Routing</button>
+          <button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>
         ` : ''}
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
       ${hasWorklist() ? `
         <section id="sec-workbench" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Assignment Workbench & Prioritization Sheet', 'Ranked P1 / P2 / P3 queue with DE / QC color coding, one-click reassign, and CSV export')}
+          ${sectionHeaderHtml('Assignment Workbench, Filters & Prioritization', 'Ranked P1 / P2 / P3 queue with DE / QC color coding, dedicated routing, and CSV export')}
           <div id="slotWorkbench"></div>
-        </section>
-        <section id="sec-dedicated" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Filter & Dedicated Allocation', 'Assign by Study ID, Case ID, Safety Acquisition, EOSU, Line Listing, or Causality')}
-          <div id="slotDedicated"></div>
         </section>
       ` : ''}
     </div>
@@ -3081,7 +3159,6 @@ function renderOverviewPage(main) {
   renderDashboard(document.getElementById('slotDashboard'));
   if (hasWorklist()) {
     renderWorkbench(document.getElementById('slotWorkbench'));
-    renderDedicatedView(document.getElementById('slotDedicated'));
   }
 }
 
