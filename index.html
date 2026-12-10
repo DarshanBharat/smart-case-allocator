@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Case Allocation — Clinical Trial PV</title>
+  <title>Smart Case Allocation</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
@@ -44,12 +44,20 @@
     <!-- Left Navigation Rail -->
     <aside class="no-print hidden lg:flex lg:flex-col w-60 bg-white border-r border-slate-200/80 shrink-0 sticky top-0 h-screen">
       <div class="h-14 px-4 flex items-center gap-2.5 border-b border-slate-200/80">
-        <div class="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-        </div>
+        <svg class="h-5 w-auto shrink-0" viewBox="0 0 56 26" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TCS">
+          <defs>
+            <linearGradient id="tcsLogoGrad" x1="0" y1="24" x2="56" y2="2" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#E82C8A"/>
+              <stop offset="35%" stop-color="#6F2C91"/>
+              <stop offset="70%" stop-color="#0076CE"/>
+              <stop offset="100%" stop-color="#00B5E2"/>
+            </linearGradient>
+          </defs>
+          <text x="0" y="21" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="25" letter-spacing="-1.2" fill="url(#tcsLogoGrad)">tcs</text>
+        </svg>
+        <div class="h-4 w-px bg-slate-200 shrink-0"></div>
         <div class="min-w-0">
-          <div class="text-[13px] font-semibold text-slate-900 leading-tight truncate">Smart Case Allocation</div>
-          <div class="text-[11px] text-slate-500 leading-tight">Clinical Trial PV</div>
+          <div class="text-[12.5px] font-semibold text-slate-900 leading-tight truncate">Smart Case Allocation</div>
         </div>
       </div>
 
@@ -86,6 +94,17 @@
           <button onclick="toggleMobileNav()" class="lg:hidden p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Menu">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
+          <svg class="lg:hidden h-5 w-auto shrink-0" viewBox="0 0 56 26" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TCS">
+            <defs>
+              <linearGradient id="tcsLogoGradMob" x1="0" y1="24" x2="56" y2="2" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#E82C8A"/>
+                <stop offset="35%" stop-color="#6F2C91"/>
+                <stop offset="70%" stop-color="#0076CE"/>
+                <stop offset="100%" stop-color="#00B5E2"/>
+              </linearGradient>
+            </defs>
+            <text x="0" y="21" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="25" letter-spacing="-1.2" fill="url(#tcsLogoGradMob)">tcs</text>
+          </svg>
           <div class="flex items-center gap-2.5 min-w-0">
             <h1 id="pageTitle" class="text-[15px] font-semibold text-slate-900 truncate">Import Workbooks</h1>
             <span id="runIdBadge" class="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[11px]">No run</span>
@@ -246,8 +265,9 @@
         <div id="columnMappingFeedback" class="hidden rounded-lg bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1"></div>
       </div>
       <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-        <div class="flex items-center gap-3">
-          <button onclick="downloadBlankWorklistTemplate()" class="text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2">Blank Worklist Template (.xlsx)</button>
+        <div class="flex flex-wrap items-center gap-3">
+          <button onclick="downloadDemoWorklist()" class="text-slate-900 hover:underline font-semibold underline-offset-2">Demo Worklist (.xlsx)</button>
+          <button onclick="downloadBlankWorklistTemplate()" class="text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2">Blank Template (.xlsx)</button>
           <button onclick="exportFullWorkbook()" class="text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2">Export Full 5-Sheet Workbook</button>
         </div>
         <div class="flex items-center gap-2">
@@ -1630,6 +1650,77 @@ function downloadBlankWorklistTemplate() {
   showToast('Downloaded blank ARGUS worklist template', 'emerald');
 }
 
+function downloadDemoWorklist() {
+  const offsetDate = (days) => {
+    const d = new Date(TODAY_STR + 'T00:00:00');
+    d.setDate(d.getDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const activeDE = state.associates.filter(a => a.workflowCategory === 'Data Entry' && a.status === 'Active' && !a.unplannedLeave);
+  const preOwner1 = activeDE[0]?.empId || '';
+  const preOwner2 = activeDE[1]?.empId || '';
+
+  const headers = [
+    'Case ID','Report Type','First Suspect Product','Clinical Case Type Classification',
+    'Workflow State Name','Study/Protocol ID','E2B Partner Type','E2B Company Number Ref',
+    'Reg/LP/CRO Due Date','KPI Due Date','Seriousness','Fatal','SUSAR','SUSAR Day',
+    'Follow Up Pending','Sponsor Priority','Causality','Special Requirement','Assigned Owner ID','Acceptance Status'
+  ];
+
+  const rows = [
+    // P1 Data Entry cases (Overdue, Due Today, Fatal, SUSAR >= Day 5, Sponsor Priority, FU Pending, Reg <= 2d, KPI Overdue/Today)
+    ['ARG-2026-1001','Clinical Trial','Jemperli (dostarlimab)','RXCT','Data Entry Standard','GSK-ONC-214820','Internal','',offsetDate(-2),offsetDate(-1),'Serious','No','Yes',7,'No','Yes','Related','Oncology Dedicated','','Unassigned'],
+    ['ARG-2026-1002','Clinical Trial EDC','Blenrep (belantamab)','RXCT','Data Entry Standard','GSK-HEM-209628','CRO','',offsetDate(0),offsetDate(0),'Serious','Yes','Yes',6,'No','No','Possibly Related','Oncology Dedicated','','Unassigned'],
+    ['ARG-2026-1003','Clinical Trial','Ojjaara (momelotinib)','In-form paper','Data Entry Bolus','GSK-HEM-209628','Internal','',offsetDate(1),offsetDate(0),'Serious','No','Yes',5,'No','No','Related','','','Unassigned'],
+    ['ARG-2026-1004','Clinical Trial EDC','Arexvy (RSV Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Internal','',offsetDate(0),offsetDate(1),'Serious','No','No',0,'Yes','No','Possibly Related','Biologics Priority','','Unassigned'],
+    ['ARG-2026-1005','Clinical Trial','Nucala (mepolizumab)','RXCT','Data Entry Standard','GSK-RSP-212041','Licensed Partner','Hansoh-2026-044',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','Yes','Related','','','Unassigned'],
+    ['ARG-2026-1006','PMS','Shingrix (Zoster Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Internal','',offsetDate(1),offsetDate(-1),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
+    ['ARG-2026-1007','Clinical Trial','Benlysta (belimumab)','RXCT','Data Entry Bolus','GSK-IMM-208112','CRO','',offsetDate(2),offsetDate(2),'Serious','No','No',0,'Yes','No','Related','','','Unassigned'],
+    ['ARG-2026-1008','Clinical Trial EDC','Jemperli (dostarlimab)','RXCT','Data Entry Standard','GSK-ONC-214820','Internal','',offsetDate(-1),offsetDate(0),'Serious','Yes','No',0,'No','Yes','Related','Oncology Dedicated',preOwner1,preOwner1 ? 'Accepted' : 'Unassigned'],
+
+    // P2 Data Entry cases (KPI 1d/2d, Reg 3-4d, Missing Data conservative P2)
+    ['ARG-2026-1009','Clinical Trial','Trelegy Ellipta','In-form paper','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(4),offsetDate(1),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
+    ['ARG-2026-1010','Clinical Trial EDC','Nucala (mepolizumab)','RXCT','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(3),offsetDate(2),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
+    ['ARG-2026-1011','PMS','Arexvy (RSV Vaccine)','VXCT','Data Entry Bolus','GSK-VAC-213503','CRO','',offsetDate(4),offsetDate(3),'Serious','No','No',0,'No','No','Possibly Related','Biologics Priority','','Unassigned'],
+    ['ARG-2026-1012','Clinical Trial','Benlysta (belimumab)','','Data Entry Standard','GSK-IMM-208112','Internal','',offsetDate(3),offsetDate(1),'Non-Serious','No','No',0,'No','No','','',preOwner2,preOwner2 ? 'Pending' : 'Unassigned'],
+    ['ARG-2026-1013','Clinical Trial EDC','Ojjaara (momelotinib)','RXCT','Data Entry Standard','','Internal','',offsetDate(6),offsetDate(5),'','No','No',0,'No','No','','','','Unassigned'],
+
+    // P3 Data Entry cases (Standard Queue 5+ days)
+    ['ARG-2026-1014','Clinical Trial','Trelegy Ellipta','In-form paper','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(7),offsetDate(5),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
+    ['ARG-2026-1015','Clinical Trial EDC','Shingrix (Zoster Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Internal','',offsetDate(9),offsetDate(6),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
+    ['ARG-2026-1016','PMS','Benlysta (belimumab)','RXCT','Data Entry Standard','GSK-IMM-208112','CRO','',offsetDate(10),offsetDate(7),'Non-Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
+    ['ARG-2026-1017','Clinical Trial','Jemperli (dostarlimab)','RXCT','Data Entry Bolus','GSK-ONC-214820','Internal','',offsetDate(8),offsetDate(6),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
+    ['ARG-2026-1018','Clinical Trial EDC','Nucala (mepolizumab)','','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(12),offsetDate(9),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
+
+    // In-scope QC Workflow cases (visible when switching DE -> QC toggle)
+    ['ARG-2026-2001','Clinical Trial','Jemperli (dostarlimab)','RXCT','Quality Review','GSK-ONC-214820','Internal','',offsetDate(0),offsetDate(0),'Serious','No','Yes',6,'No','Yes','Related','Oncology Dedicated','','Unassigned'],
+    ['ARG-2026-2002','Clinical Trial EDC','Blenrep (belantamab)','RXCT','Quality Review','GSK-HEM-209628','CRO','',offsetDate(1),offsetDate(1),'Serious','No','No',0,'Yes','No','Possibly Related','','','Unassigned'],
+    ['ARG-2026-2003','Clinical Trial','Arexvy (RSV Vaccine)','VXCT','Data Entry QC','GSK-VAC-213503','Internal','',offsetDate(3),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','Biologics Priority','','Unassigned'],
+    ['ARG-2026-2004','PMS','Shingrix (Zoster Vaccine)','VXCT','Quality Review','GSK-VAC-213503','Internal','',offsetDate(6),offsetDate(4),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
+    ['ARG-2026-2005','Clinical Trial','Trelegy Ellipta','In-form paper','Data Entry QC','GSK-RSP-212041','Internal','',offsetDate(8),offsetDate(6),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
+
+    // Out-of-scope / Excluded cases (one per Step 2 exclusion rule for Screening demo)
+    ['ARG-2026-9001','Spontaneous','Trelegy Ellipta','','Data Entry Standard','GSK-POST-001','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
+    ['ARG-2026-9002','Clinical Trial','ViiV Tivicay 50mg','RXCT','Data Entry Standard','GSK-HIV-204111','Internal','',offsetDate(2),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned'],
+    ['ARG-2026-9003','Clinical Trial','Nucala (mepolizumab)','Non-Interventional','Data Entry Standard','GSK-RSP-212041','Internal','',offsetDate(4),offsetDate(3),'Non-Serious','No','No',0,'No','No','Unrelated','','','Unassigned'],
+    ['ARG-2026-9004','Clinical Trial EDC','Benlysta (belimumab)','RXCT','Data Entry Standard','GSK-PSP-2026-09','Internal','',offsetDate(3),offsetDate(2),'Serious','No','No',0,'No','No','Possibly Related','','','Unassigned'],
+    ['ARG-2026-9005','Clinical Trial','Arexvy (RSV Vaccine)','VXCT','Data Entry Standard','GSK-VAC-213503','Health Authority','',offsetDate(1),offsetDate(1),'Serious','No','No',0,'No','No','Related','','','Unassigned']
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  ws['!cols'] = [
+    { wch: 16 }, { wch: 20 }, { wch: 26 }, { wch: 22 },
+    { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 20 },
+    { wch: 14 }, { wch: 14 }, { wch: 13 }, { wch: 8 },
+    { wch: 8 }, { wch: 10 }, { wch: 16 }, { wch: 16 },
+    { wch: 16 }, { wch: 20 }, { wch: 16 }, { wch: 16 }
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'ARGUS_Worklist');
+  XLSX.writeFile(wb, `ARGUS_Worklist_Demo_${TODAY_STR}.xlsx`);
+  showToast(`Downloaded demo ARGUS worklist (${rows.length} cases)`, 'emerald');
+}
+
 function exportFullWorkbook() {
   if (!hasMaster() && !hasWorklist()) { showToast('Upload Excel data first.', 'amber'); return; }
   const wb = XLSX.utils.book_new();
@@ -1915,8 +2006,11 @@ function renderOnboarding(el) {
         </div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-        <span>Need the expected column layout? Download an empty header-only template.</span>
-        <button onclick="downloadBlankWorklistTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Download Blank Template (.xlsx)</button>
+        <span>Need sample data for a demo or the expected column layout?</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="downloadDemoWorklist()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Download Demo Worklist (.xlsx)</button>
+          <button onclick="downloadBlankWorklistTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Blank Template (.xlsx)</button>
+        </div>
       </div>
     </div>
   `;
@@ -2465,7 +2559,7 @@ function renderAuditView(el) {
 }
 
 function renderNeedsWorklistCard(el, viewName) {
-  el.innerHTML = `<div class="max-w-lg mx-auto my-12 bg-white rounded-xl border border-slate-200/80 p-8 text-center space-y-3"><h3 class="text-sm font-semibold text-slate-900">${escHtml(viewName)} requires an ARGUS Worklist</h3><p class="text-xs text-slate-500">Upload your daily ARGUS worklist (.xlsx or .csv) to evaluate cases and populate this view.</p><div class="pt-2 flex items-center justify-center gap-2 text-xs"><button onclick="openUploadModal()" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Upload Worklist</button><button onclick="downloadBlankWorklistTemplate()" class="px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">Blank Template</button></div></div>`;
+  el.innerHTML = `<div class="max-w-lg mx-auto my-12 bg-white rounded-xl border border-slate-200/80 p-8 text-center space-y-3"><h3 class="text-sm font-semibold text-slate-900">${escHtml(viewName)} requires an ARGUS Worklist</h3><p class="text-xs text-slate-500">Upload your daily ARGUS worklist (.xlsx or .csv) to evaluate cases and populate this view.</p><div class="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs"><button onclick="openUploadModal()" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Upload Worklist</button><button onclick="downloadDemoWorklist()" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-medium">Demo Worklist (.xlsx)</button><button onclick="downloadBlankWorklistTemplate()" class="px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">Blank Template</button></div></div>`;
 }
 
 // ----------------------------------------------------------------------------
