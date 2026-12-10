@@ -780,7 +780,7 @@ function handleFileUpload(file, mode) {
       }
 
       if (mode !== 'tracker') {
-        const cap450Name = sheetNames.find(n => /capac.*450/i.test(n));
+        const cap450Name = sheetNames.find(n => /capac.*450|capactiy.*450/i.test(n));
         const volName = sheetNames.find(n => /volume\s*sheet/i.test(n));
         if (cap450Name) { parseCapacitySheet(wb.Sheets[cap450Name]); notes.push(`Targets parsed from "${cap450Name}"`); }
         if (volName) parseVolumeSheet(wb.Sheets[volName]);
