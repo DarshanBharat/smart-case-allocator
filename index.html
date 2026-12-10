@@ -113,6 +113,7 @@
               <span id="lblTracker" class="truncate text-slate-500">Master Tracker: Optional</span>
             </div>
             <button onclick="openUploadModal()" class="text-slate-700 hover:text-slate-900 font-medium hover:underline">Manage</button>
+            <button id="btnDownloadTracker" onclick="exportMasterTrackerWorkbook()" class="hidden text-blue-700 hover:text-blue-900 font-medium hover:underline">Download Master Tracker (.xlsx)</button>
           </div>
           <div class="flex items-center gap-3 text-[11px] text-slate-500 shrink-0">
             <span id="runIdBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-white border border-slate-200/80 text-slate-600 font-mono text-[10px]">No run</span>
@@ -242,6 +243,7 @@
         <div class="flex flex-wrap items-center gap-3">
           <button onclick="downloadDemoWorklist()" class="text-slate-900 hover:underline font-semibold underline-offset-2">Demo Worklist (.xlsx)</button>
           <button onclick="downloadBlankWorklistTemplate()" class="text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2">Blank Template (.xlsx)</button>
+          <button onclick="exportMasterTrackerWorkbook()" class="text-slate-900 hover:underline font-semibold underline-offset-2">Download Master Tracker (.xlsx)</button>
           <button onclick="exportFullWorkbook()" class="text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2">Export Full 5-Sheet Workbook</button>
         </div>
         <div class="flex items-center gap-2">
@@ -1976,6 +1978,36 @@ function downloadDemoWorklist() {
   showToast(`Downloaded ARGUS_Worklist_500.xlsx (${rows.length} cases)`, 'emerald');
 }
 
+function exportMasterTrackerWorkbook() {
+  const entries = Object.entries(state.masterTracker || {});
+  if (!entries.length) { showToast('No tracked assignments to export yet.', 'amber'); return; }
+  const rawMap = {};
+  state.rawCases.forEach(c => { rawMap[c.caseId] = c; });
+  const evalMap = {};
+  state.evaluatedCases.forEach(c => { evalMap[c.caseId] = c; });
+
+  const rows = entries.map(([cid, mt]) => {
+    const raw = rawMap[cid] || {};
+    const ev = evalMap[cid] || {};
+    return {
+      'Case ID': cid,
+      'Owner ID': mt.ownerId || '',
+      'Assigned Owner': mt.ownerName || '',
+      'Workflow': mt.workflow || 'Data Entry',
+      'Acceptance Status': mt.acceptanceStatus || 'Tracked',
+      'Priority': ev.priority || '',
+      'Study ID': raw.studyId || '',
+      'Product': raw.product || '',
+      'Assigned At': mt.assignedAt || '',
+      'Accepted At': mt.acceptedAt || ''
+    };
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Master_Tracker');
+  XLSX.writeFile(wb, `Master_Tracker_${TODAY_STR}.xlsx`);
+  showToast(`Downloaded Master_Tracker_${TODAY_STR}.xlsx (${rows.length} cases)`, 'emerald');
+}
+
 function exportFullWorkbook() {
   if (!hasMaster() && !hasWorklist()) { showToast('Upload Excel data first.', 'amber'); return; }
   const wb = XLSX.utils.book_new();
@@ -3071,6 +3103,7 @@ function renderAuditView(el) {
           <button onclick="exportAuditCSV()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">CSV</button>
           <button onclick="exportAuditJSON()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">JSON</button>
           <button onclick="exportAuditExcel()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">Audit .xlsx</button>
+          <button onclick="exportMasterTrackerWorkbook()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-medium text-slate-900">Master Tracker .xlsx</button>
           <button onclick="exportFullWorkbook()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Export 5-Sheet Workbook</button>
         </div>
       </div>
@@ -3174,6 +3207,7 @@ function updateSourceIndicators() {
     }
   }
   const hasAny = hasMaster() || hasWorklist();
+  document.getElementById('btnDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
   document.getElementById('btnRunEngine').disabled = !hasAny;
   document.getElementById('btnSidebarExport')?.classList.toggle('hidden', !hasAny);
   document.getElementById('runIdBadge').textContent = state.runId || 'No run';
