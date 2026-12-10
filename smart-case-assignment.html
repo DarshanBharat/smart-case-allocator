@@ -1496,6 +1496,7 @@ function runAssignmentEngine() {
       ownerId: w.associate.empId,
       ownerName: w.associate.name,
       workflow: c.workflowCategory,
+      runId: state.runId,
       assignedAt: runTs,
       accepted: false,
       acceptanceStatus: allocLabel,
