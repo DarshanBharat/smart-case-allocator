@@ -40,117 +40,96 @@
   </style>
 </head>
 <body class="antialiased selection:bg-slate-900 selection:text-white">
-  <div class="min-h-screen flex bg-slate-50">
-    <!-- Left Navigation Rail -->
-    <aside class="no-print hidden lg:flex lg:flex-col w-60 bg-white border-r border-slate-200/80 shrink-0 sticky top-0 h-screen">
-      <div class="h-14 px-4 flex items-center gap-2.5 border-b border-slate-200/80">
-        <svg class="h-5 w-auto shrink-0" viewBox="0 0 56 26" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TCS">
-          <defs>
-            <linearGradient id="tcsLogoGrad" x1="0" y1="24" x2="56" y2="2" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stop-color="#E82C8A"/>
-              <stop offset="35%" stop-color="#6F2C91"/>
-              <stop offset="70%" stop-color="#0076CE"/>
-              <stop offset="100%" stop-color="#00B5E2"/>
-            </linearGradient>
-          </defs>
-          <text x="0" y="21" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="25" letter-spacing="-1.2" fill="url(#tcsLogoGrad)">tcs</text>
-        </svg>
-        <div class="h-4 w-px bg-slate-200 shrink-0"></div>
-        <div class="min-w-0">
-          <div class="text-[12.5px] font-semibold text-slate-900 leading-tight truncate">Smart Case Allocation</div>
-        </div>
-      </div>
-
-      <nav id="sidebarNav" class="flex-1 overflow-y-auto px-2.5 py-3 space-y-5"></nav>
-
-      <!-- Bottom Data & Session Status -->
-      <div class="p-3 border-t border-slate-200/80 bg-slate-50/70 space-y-2 text-[11px]">
-        <div class="flex items-center justify-between">
-          <span class="font-semibold text-slate-700">Input Workbooks</span>
-          <button onclick="openUploadModal()" class="text-slate-900 font-medium hover:underline">Manage</button>
-        </div>
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-2">
-            <span id="dotMaster" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
-            <span id="lblMaster" class="truncate text-slate-500">Resource Master: Required</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <span id="dotWorklist" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
-            <span id="lblWorklist" class="truncate text-slate-500">ARGUS Worklist: Required</span>
-          </div>
-        </div>
-        <div class="pt-1.5 border-t border-slate-200/70 flex items-center justify-between text-[10px] text-slate-400">
-          <span id="lblSaveStatus">Session: Empty</span>
-          <div class="flex items-center gap-2">
-            <a href="./downloads/" class="text-slate-600 hover:text-slate-900 font-medium">Downloads</a>
-            <button onclick="exportFullWorkbook()" id="btnSidebarExport" class="hidden text-slate-600 hover:text-slate-900 font-medium">Export .xlsx</button>
-          </div>
-        </div>
-      </div>
-    </aside>
-
+  <div class="min-h-screen flex flex-col bg-slate-50">
     <!-- Main Content Column -->
     <div class="flex-1 flex flex-col min-w-0">
-      <!-- Top Toolbar -->
-      <header class="no-print sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-sm border-b border-slate-200/80 px-4 lg:px-6 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          <button onclick="toggleMobileNav()" class="lg:hidden p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Menu">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
-          </button>
-          <svg class="lg:hidden h-5 w-auto shrink-0" viewBox="0 0 56 26" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TCS">
-            <defs>
-              <linearGradient id="tcsLogoGradMob" x1="0" y1="24" x2="56" y2="2" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#E82C8A"/>
-                <stop offset="35%" stop-color="#6F2C91"/>
-                <stop offset="70%" stop-color="#0076CE"/>
-                <stop offset="100%" stop-color="#00B5E2"/>
-              </linearGradient>
-            </defs>
-            <text x="0" y="21" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="25" letter-spacing="-1.2" fill="url(#tcsLogoGradMob)">tcs</text>
-          </svg>
-          <div class="flex items-center gap-2 min-w-0">
-            <h1 id="pageTitle" class="text-[15px] font-semibold text-slate-900 truncate whitespace-nowrap">Import Workbooks</h1>
-            <span id="runIdBadge" class="hidden 2xl:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-mono text-[11px] whitespace-nowrap shrink-0">No run</span>
+      <!-- Top Navigation & Toolbar -->
+      <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200/80">
+        <div class="h-14 px-4 lg:px-6 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <button onclick="toggleMobileNav()" class="md:hidden p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Menu">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <svg class="h-5 w-auto shrink-0" viewBox="0 0 56 26" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TCS">
+                <defs>
+                  <linearGradient id="tcsLogoGrad" x1="0" y1="24" x2="56" y2="2" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#E82C8A"/>
+                    <stop offset="35%" stop-color="#6F2C91"/>
+                    <stop offset="70%" stop-color="#0076CE"/>
+                    <stop offset="100%" stop-color="#00B5E2"/>
+                  </linearGradient>
+                </defs>
+                <text x="0" y="21" font-family="Inter, system-ui, -apple-system, sans-serif" font-weight="700" font-size="25" letter-spacing="-1.2" fill="url(#tcsLogoGrad)">tcs</text>
+              </svg>
+              <div class="hidden sm:block h-4 w-px bg-slate-200 shrink-0"></div>
+              <div class="hidden sm:block text-[13px] font-semibold text-slate-900 leading-tight whitespace-nowrap">Smart Case Allocation</div>
+            </div>
+            <nav id="topNav" class="hidden md:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-slate-200/70"></nav>
+            <h1 id="pageTitle" class="sr-only">Import Workbooks</h1>
+          </div>
+
+          <div class="flex items-center gap-1.5 lg:gap-2 text-xs shrink-0">
+            <!-- Global Team Lead Pod Filter -->
+            <select id="ctrlPodFilter" onchange="state.podLeadFilter=this.value; renderAll()" title="Filter Dashboard & People views by Team Lead"
+                    class="hidden lg:block bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 font-medium max-w-[136px] focus:outline-none focus:ring-2 focus:ring-slate-900/10 shrink-0">
+              <option value="ALL">All Team Leads</option>
+            </select>
+
+            <!-- Run Schedule -->
+            <select id="ctrlRunTrigger" onchange="onRunControlsChanged()" class="hidden xl:block bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 font-medium max-w-[138px] focus:outline-none focus:ring-2 focus:ring-slate-900/10 shrink-0">
+              <option value="08:40 Worklist (Full)">08:40 Full</option>
+              <option value="12:40 Worklist (Full + Unaccepted)">12:40 + Unaccepted</option>
+              <option value="14:40 Worklist (Full + Remaining)">14:40 + Remaining</option>
+              <option value="16:40 Worklist (Due-Case Sweep)">16:40 Due Sweep</option>
+              <option value="18:40 Worklist (EOD Sweep)">18:40 EOD Sweep</option>
+              <option value="Availability Change (Reassignment)">Availability Change</option>
+            </select>
+
+            <!-- Rules & Settings Button -->
+            <button onclick="openRulesModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0" title="Configure rules, weights & run settings">
+              <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+              <span class="hidden sm:inline">Rules</span>
+            </button>
+
+            <button onclick="openUploadModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">
+              <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span class="hidden sm:inline">Excel</span>
+            </button>
+
+            <button onclick="exportFullWorkbook()" id="btnSidebarExport" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">Export .xlsx</button>
+
+            <a href="./downloads/" class="hidden lg:inline-flex items-center px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">Downloads</a>
+
+            <button id="btnRunEngine" onclick="runAssignmentEngine()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium transition whitespace-nowrap shrink-0">
+              Run
+            </button>
           </div>
         </div>
 
-        <div class="flex items-center gap-1.5 lg:gap-2 text-xs shrink-0">
-          <!-- Global Team Lead Pod Filter -->
-          <select id="ctrlPodFilter" onchange="state.podLeadFilter=this.value; renderAll()" title="Filter Dashboard & People views by Team Lead"
-                  class="hidden lg:block bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 font-medium max-w-[136px] focus:outline-none focus:ring-2 focus:ring-slate-900/10 shrink-0">
-            <option value="ALL">All Team Leads</option>
-          </select>
-
-          <!-- Run Schedule -->
-          <select id="ctrlRunTrigger" onchange="onRunControlsChanged()" class="hidden xl:block bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 font-medium max-w-[138px] focus:outline-none focus:ring-2 focus:ring-slate-900/10 shrink-0">
-            <option value="08:40 Worklist (Full)">08:40 Full</option>
-            <option value="12:40 Worklist (Full + Unaccepted)">12:40 + Unaccepted</option>
-            <option value="14:40 Worklist (Full + Remaining)">14:40 + Remaining</option>
-            <option value="16:40 Worklist (Due-Case Sweep)">16:40 Due Sweep</option>
-            <option value="18:40 Worklist (EOD Sweep)">18:40 EOD Sweep</option>
-            <option value="Availability Change (Reassignment)">Availability Change</option>
-          </select>
-
-          <!-- Rules & Settings Button -->
-          <button onclick="openRulesModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0" title="Configure rules, weights & run settings">
-            <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
-            <span class="hidden sm:inline">Rules</span>
-          </button>
-
-          <button onclick="openUploadModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">
-            <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
-            <span class="hidden sm:inline">Excel</span>
-          </button>
-
-          <button id="btnRunEngine" onclick="runAssignmentEngine()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium transition whitespace-nowrap shrink-0">
-            Run
-          </button>
+        <!-- Compact Workbook & Session Status Strip -->
+        <div class="px-4 lg:px-6 py-1.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0 max-w-[260px]">
+              <span id="dotMaster" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
+              <span id="lblMaster" class="truncate text-slate-500">Resource Master: Required</span>
+            </div>
+            <div class="flex items-center gap-1.5 min-w-0 max-w-[260px]">
+              <span id="dotWorklist" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
+              <span id="lblWorklist" class="truncate text-slate-500">ARGUS Worklist: Required</span>
+            </div>
+            <button onclick="openUploadModal()" class="text-slate-700 hover:text-slate-900 font-medium hover:underline">Manage</button>
+          </div>
+          <div class="flex items-center gap-3 text-[11px] text-slate-500 shrink-0">
+            <span id="runIdBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-white border border-slate-200/80 text-slate-600 font-mono text-[10px]">No run</span>
+            <span id="lblSaveStatus">Session: Empty</span>
+          </div>
         </div>
       </header>
 
       <!-- Mobile Nav -->
-      <div id="mobileNav" class="hidden lg:hidden no-print bg-white border-b border-slate-200 px-4 py-3">
-        <div id="mobileNavLinks" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5"></div>
+      <div id="mobileNav" class="hidden md:hidden no-print bg-white border-b border-slate-200 px-4 py-3">
+        <div id="mobileNavLinks" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5"></div>
       </div>
 
       <!-- Contextual Banners -->
@@ -3111,15 +3090,17 @@ function renderSidebar() {
   const pending = state.evaluatedCases.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).length;
   const counts = { dashboard: pending || null, governance: state.exceptions.length || null };
   const currentPage = (VIEW_TO_PAGE[state.activeView] || { page: 'dashboard' }).page;
-  document.getElementById('sidebarNav').innerHTML = NAV_GROUPS.map(g => `
-    <div><div class="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">${g.group}</div>
-      <div class="space-y-1">${g.items.map(it => {
-        const active = currentPage === it.id && (hasMaster() || hasWorklist()), c = counts[it.id];
-        return `<button onclick="setView('${it.id}')" class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-[12.5px] font-medium transition ${active?'bg-slate-900 text-white':'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}"><span class="flex items-center gap-2.5 truncate"><svg class="w-4 h-4 shrink-0 ${active?'text-white':'text-slate-400'}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${it.icon}"/></svg><span class="truncate">${it.label}</span></span>${c?`<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${active?'bg-white/20 text-white':it.id==='governance'?'bg-amber-100 text-amber-800':'bg-slate-100 text-slate-600'}">${c}</span>`:''}</button>`;
-      }).join('')}</div>
-    </div>
-  `).join('');
-  document.getElementById('mobileNavLinks').innerHTML = NAV_GROUPS.flatMap(g => g.items).map(it => `<button onclick="setView('${it.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-left ${currentPage===it.id?'bg-slate-900 text-white':'bg-slate-50 text-slate-700'}">${it.label}</button>`).join('');
+  const topNav = document.getElementById('topNav');
+  if (topNav) {
+    topNav.innerHTML = NAV_GROUPS.flatMap(g => g.items).map(it => {
+      const active = currentPage === it.id && (hasMaster() || hasWorklist()), c = counts[it.id];
+      return `<button onclick="setView('${it.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition whitespace-nowrap ${active?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}"><svg class="w-3.5 h-3.5 shrink-0 ${active?'text-slate-900':'text-slate-400'}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${it.icon}"/></svg><span>${it.label}</span>${c?`<span class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${active?'bg-slate-900 text-white':it.id==='governance'?'bg-amber-100 text-amber-800':'bg-slate-200 text-slate-700'}">${c}</span>`:''}</button>`;
+    }).join('');
+  }
+  const mob = document.getElementById('mobileNavLinks');
+  if (mob) {
+    mob.innerHTML = NAV_GROUPS.flatMap(g => g.items).map(it => `<button onclick="setView('${it.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-left ${currentPage===it.id?'bg-slate-900 text-white':'bg-slate-50 text-slate-700'}">${it.label}</button>`).join('');
+  }
 }
 
 let toastTimer = null;
