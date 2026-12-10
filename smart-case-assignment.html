@@ -97,10 +97,6 @@
               <span class="hidden sm:inline">Excel</span>
             </button>
 
-            <button onclick="exportFullWorkbook()" id="btnSidebarExport" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">Export .xlsx</button>
-
-            <a href="./downloads/" class="hidden lg:inline-flex items-center px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">Downloads</a>
-
             <button id="btnRunEngine" onclick="runAssignmentEngine()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium transition whitespace-nowrap shrink-0">
               Run
             </button>
@@ -3078,7 +3074,7 @@ function updateSourceIndicators() {
   }
   const hasAny = hasMaster() || hasWorklist();
   document.getElementById('btnRunEngine').disabled = !hasAny;
-  document.getElementById('btnSidebarExport').classList.toggle('hidden', !hasAny);
+  document.getElementById('btnSidebarExport')?.classList.toggle('hidden', !hasAny);
   document.getElementById('runIdBadge').textContent = state.runId || 'No run';
   const pb = document.getElementById('partialUploadBanner');
   if (hasMaster() && !hasWorklist()) { pb.classList.remove('hidden'); document.getElementById('partialUploadMsg').textContent = `Resource Master loaded (${state.associates.length} associates). Upload your ARGUS Worklist to run allocations.`; }
