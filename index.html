@@ -81,7 +81,10 @@
         </div>
         <div class="pt-1.5 border-t border-slate-200/70 flex items-center justify-between text-[10px] text-slate-400">
           <span id="lblSaveStatus">Session: Empty</span>
-          <button onclick="exportFullWorkbook()" id="btnSidebarExport" class="hidden text-slate-600 hover:text-slate-900 font-medium">Export .xlsx</button>
+          <div class="flex items-center gap-2">
+            <a href="./downloads/" class="text-slate-600 hover:text-slate-900 font-medium">Downloads</a>
+            <button onclick="exportFullWorkbook()" id="btnSidebarExport" class="hidden text-slate-600 hover:text-slate-900 font-medium">Export .xlsx</button>
+          </div>
         </div>
       </div>
     </aside>
