@@ -1340,6 +1340,12 @@ function computeProposedWorkloadMap() {
   return map;
 }
 
+function compareEligibleCandidates(a, b) {
+  if (Math.abs(a.utilBefore - b.utilBefore) > 0.01) return a.utilBefore - b.utilBefore;
+  if (Math.abs(b.remCap - a.remCap) > 0.01) return b.remCap - a.remCap;
+  return a.openLoad - b.openLoad;
+}
+
 function runAssignmentEngine() {
   if (!hasMaster() && !hasWorklist()) { renderAll(); return; }
   const now = new Date();
@@ -1455,7 +1461,8 @@ function runAssignmentEngine() {
       continue;
     }
 
-    eligiblePool.sort((a, b) => Math.abs(b.remCap - a.remCap) > 0.01 ? b.remCap - a.remCap : a.utilBefore - b.utilBefore);
+    eligiblePool.sort(compareEligibleCandidates);
+
     const w = eligiblePool[0];
     const allocLabel = c.dedicatedRule ? 'Auto-Allocated (Dedicated)' : 'Auto-Allocated';
     c.recommendedOwnerId = w.associate.empId;
@@ -1896,7 +1903,7 @@ function executeReassignment(caseIds) {
     const caseWf = state.masterTracker[cid]?.workflow || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
     const pool = state.associates.filter(a => a.empId !== fromOwner.empId)
       .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
-      .filter(m => m.eligible).sort((a, b) => b.remCap - a.remCap);
+      .filter(m => m.eligible).sort(compareEligibleCandidates);
     if (!pool.length) continue;
     const newAssoc = pool[0].associate;
     state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
@@ -1930,7 +1937,7 @@ function executeWorkbenchBulkReassign() {
     const caseWf = state.masterTracker[cid]?.workflow || ev.workflowCategory || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
     const pool = state.associates.filter(a => a.empId !== curOwnerId)
       .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
-      .filter(m => m.eligible).sort((a, b) => b.remCap - a.remCap);
+      .filter(m => m.eligible).sort(compareEligibleCandidates);
     if (!pool.length) continue;
     const newAssoc = pool[0].associate;
     state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
@@ -2991,7 +2998,7 @@ function renderWorkbench(el) {
                       const caseWf = state.masterTracker[c.caseId]?.workflow || c.workflowCategory || 'Data Entry';
                       const pool = state.associates.filter(a => a.empId !== curOwnerId)
                         .map(a => evaluateEligibilityForCase(c, a, caseWf, replLoadMap, null))
-                        .filter(m => m.eligible).sort((a, b) => b.remCap - a.remCap);
+                        .filter(m => m.eligible).sort(compareEligibleCandidates);
                       const r = pool[0];
                       replCell = `<td class="px-3.5 py-3">${r ? `<div class="font-medium text-indigo-700">${escHtml(r.associate.name)}</div><div class="text-[11px] text-slate-500 tabular-nums">${Math.round(r.remCap)} left • ${Math.round(r.utilBefore)}% → ${Math.round(r.utilAfter)}%</div>` : `<span class="text-[11px] text-red-700 font-medium">No eligible candidate</span>`}</td>`;
                     }
@@ -3207,7 +3214,7 @@ function renderReassignmentView(el) {
   const loadMap = computeActiveWorkloadMap(state.targetWorkflow);
   const enriched = ownedCases.map(raw => {
     const pRes = evaluatePriority(raw), weight = computeCaseWeight(raw);
-    const pool = state.associates.filter(a => a.empId !== state.reassignOwnerId).map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, state.masterTracker[raw.caseId]?.workflow || state.targetWorkflow, loadMap, null)).filter(m => m.eligible).sort((a, b) => b.remCap - a.remCap);
+    const pool = state.associates.filter(a => a.empId !== state.reassignOwnerId).map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, state.masterTracker[raw.caseId]?.workflow || state.targetWorkflow, loadMap, null)).filter(m => m.eligible).sort(compareEligibleCandidates);
     return { ...raw, ...pRes, weight, replacement: pool[0] || null };
   }).sort((a, b) => a.sortScore - b.sortScore);
 
