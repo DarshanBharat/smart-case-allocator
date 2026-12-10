@@ -1838,18 +1838,18 @@ function openOverrideModal(caseId) {
   document.getElementById('ovrSub').textContent = `${c.caseId} • ${caseWf} • ${c.studyId || 'No Study'} • ${c.product}`;
   document.getElementById('ovrOldOwner').textContent = c.currentOwnerName || c.recommendedOwnerName || 'Unassigned / Held';
   document.getElementById('ovrCaseMeta').textContent = `${c.priority} (#${c.tieBreakRank}) • ${fmtCases(c.weight)}`;
-  const sorted = [...state.associates].sort((a, b) => {
-    const aOk = (a.workflowCategory === caseWf && a.certStatus.toLowerCase() === 'certified' && a.status === 'Active' && !a.unplannedLeave) ? 0 : 1;
-    const bOk = (b.workflowCategory === caseWf && b.certStatus.toLowerCase() === 'certified' && b.status === 'Active' && !b.unplannedLeave) ? 0 : 1;
-    if (aOk !== bOk) return aOk - bOk;
-    const aRem = Math.max(0, getProratedCapacity(a) - (loadMap[a.empId] || 0));
-    const bRem = Math.max(0, getProratedCapacity(b) - (loadMap[b.empId] || 0));
-    return bRem - aRem || a.name.localeCompare(b.name);
-  });
-  document.getElementById('ovrNewAssoc').innerHTML = sorted.map(a => {
-    const cap = getProratedCapacity(a), load = Math.floor(loadMap[a.empId] || 0), rem = Math.max(0, cap - load);
-    return `<option value="${a.empId}" ${a.empId === c.currentOwnerId ? 'selected' : ''}>${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${load}/${cap} cases, ${rem} left)</option>`;
-  }).join('');
+  const eligiblePool = state.associates
+    .filter(a => a.empId !== c.currentOwnerId)
+    .map(a => evaluateEligibilityForCase(c, a, caseWf, loadMap, null))
+    .filter(m => m.eligible)
+    .sort(compareEligibleCandidates);
+  const sel = document.getElementById('ovrNewAssoc');
+  sel.innerHTML = eligiblePool.length
+    ? eligiblePool.map(m => {
+        const a = m.associate;
+        return `<option value="${a.empId}">${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${Math.floor(m.openLoad)}/${Math.floor(m.cap)} cases, ${Math.floor(m.remCap)} left, ${Math.round(m.utilBefore)}%)</option>`;
+      }).join('')
+    : '<option value="">No eligible associates available</option>';
   document.getElementById('ovrNotes').value = '';
   document.getElementById('overrideModal').classList.remove('hidden');
 }
