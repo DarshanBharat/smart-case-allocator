@@ -2278,7 +2278,7 @@ function renderDashboard(el) {
         <div class="bg-white rounded-xl border border-slate-200/80 p-5">
           <div class="flex items-center justify-between mb-2">
             <h3 class="text-xs font-semibold text-slate-900">Workflow Volume Distribution</h3>
-            <span class="text-[11px] text-slate-400">In-scope worklist</span>
+            <span class="text-[11px] text-slate-400">Click bar to filter</span>
           </div>
           <div id="d3WorkflowChart"></div>
         </div>
@@ -2288,10 +2288,10 @@ function renderDashboard(el) {
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="bg-white rounded-xl border border-slate-200/80 p-5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h3 class="text-xs font-semibold text-slate-900">Associate Workload Balance (${escHtml(wf)}${state.podLeadFilter!=='ALL'?` • ${escHtml(state.podLeadFilter)}`:''})</h3>
+            <h3 class="text-xs font-semibold text-slate-900">Associate Workload Balance (${state.podLeadFilter!=='ALL'?escHtml(state.podLeadFilter):escHtml(wf)})</h3>
             <div class="flex items-center gap-3 text-[10.5px] text-slate-500">
-              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-slate-800"></span>Approved</span>
-              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-indigo-400"></span>Proposed</span>
+              ${state.podLeadFilter!=='ALL' ? `<button onclick="state.podLeadFilter='ALL'; document.getElementById('ctrlPodFilter').value='ALL'; renderAll()" class="text-slate-700 hover:underline font-medium">Clear pod ×</button>` : ''}
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-slate-800"></span>Allocated</span>
             </div>
           </div>
           <div id="d3WorkloadChart"></div>
@@ -2305,7 +2305,7 @@ function renderDashboard(el) {
           <div class="overflow-x-auto flex-1">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-50/80 border-b border-slate-100 text-[11px] text-slate-500">
-                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Approved</th><th class="px-4 py-2 text-right">Capacity</th><th class="px-4 py-2 text-right">Active / Prop</th><th class="px-4 py-2 text-right">Utilization</th></tr>
+                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Approved</th><th class="px-4 py-2 text-right">Capacity</th><th class="px-4 py-2 text-right">Allocated</th><th class="px-4 py-2 text-right">Utilization</th></tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${podRollup.map(p => `
@@ -2367,17 +2367,38 @@ function renderDashboard(el) {
     wfMap[k] = (wfMap[k] || 0) + 1;
   });
   const wfColors = { 'Data Entry Standard': '#0f172a', 'Data Entry STANDARD': '#0f172a', 'Data Entry Bolus': '#475569', 'Case QC STANDARD': '#4f46e5', 'Quality Review': '#4f46e5', 'Data Entry QC': '#6366f1', 'Intake': '#0d9488' };
-  renderD3SimpleBar('d3WorkflowChart', Object.entries(wfMap).map(([label, value]) => ({ label, value, color: wfColors[label] || '#334155' })));
+  renderD3SimpleBar('d3WorkflowChart', Object.entries(wfMap).map(([label, value]) => ({ label, value, color: wfColors[label] || '#334155' })), {
+    onClick: d => {
+      const lbl = d.label.toLowerCase();
+      const targetWf = (lbl.includes('qc') || lbl.includes('quality')) ? 'QC' : 'Data Entry';
+      state.workbenchFilter.workflowState = d.label;
+      state.workbenchFilter.priority = 'ALL';
+      state.workbenchFilter.dueBucket = 'ALL';
+      if (state.targetWorkflow !== targetWf) {
+        state.targetWorkflow = targetWf;
+        runAssignmentEngine();
+      } else {
+        renderAll();
+      }
+      setTimeout(() => scrollToSection('sec-workbench'), 40);
+    }
+  });
 
-  const wlItems = certPool.slice(0, 12).map(a => {
-    const cap = getProratedCapacity(a), load = loadMap[a.empId] || 0, proposed = propMap[a.empId] || 0;
+  // When a specific pod is selected, show ALL approved associates in that pod across workflows so it always matches the Team Lead Pod Summary table
+  const wlPool = state.podLeadFilter !== 'ALL'
+    ? podAssocs.filter(a => a.certStatus.toLowerCase() === 'certified' && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave)
+    : certPool;
+  const wlLoadSource = state.podLeadFilter !== 'ALL' ? allLoadMap : loadMap;
+  const wlItems = wlPool.map(a => {
+    const cap = getProratedCapacity(a), load = wlLoadSource[a.empId] || 0, proposed = propMap[a.empId] || 0;
+    const shortName = a.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ').slice(0, 2).join(' ');
     return {
-      name: a.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ').slice(0, 2).join(' '),
-      fullName: a.name, load, proposed, cap,
+      name: state.podLeadFilter !== 'ALL' ? `${shortName} (${a.workflowCategory === 'Data Entry' ? 'DE' : a.workflowCategory})` : shortName,
+      fullName: `${a.name} (${a.workflowCategory})`, load, proposed, cap,
       util: cap > 0 ? (load / cap) * 100 : 0,
       projUtil: cap > 0 ? ((load + proposed) / cap) * 100 : 0
     };
-  }).sort((a, b) => b.projUtil - a.projUtil || b.util - a.util);
+  }).sort((a, b) => b.projUtil - a.projUtil || b.util - a.util).slice(0, 12);
   renderD3WorkloadChart('d3WorkloadChart', wlItems);
 }
 
@@ -2387,6 +2408,7 @@ function renderWorkbench(el) {
   const rows = state.evaluatedCases.filter(c => {
     if (f.priority !== 'ALL' && c.priority !== f.priority) return false;
     if (f.dueBucket !== 'ALL' && c.dueBucket !== f.dueBucket) return false;
+    if (f.workflowState && f.workflowState !== 'ALL' && (c.workflowState || '').replace(/_/g, ' ').toLowerCase() !== f.workflowState.toLowerCase()) return false;
     if (f.status === 'PENDING' && c.alreadyAssigned) return false;
     if (f.status === 'ASSIGNED' && !c.alreadyAssigned) return false;
     if (f.status === 'HELD' && !c.recommendationStatus.includes('Held')) return false;
@@ -2400,8 +2422,8 @@ function renderWorkbench(el) {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Switch between Data Entry and QC allocation pass">
-            <button onclick="setWorkflowMode('Data Entry')" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.targetWorkflow==='Data Entry'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">Data Entry</button>
-            <button onclick="setWorkflowMode('QC')" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.targetWorkflow==='QC'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">QC</button>
+            <button onclick="state.workbenchFilter.workflowState='ALL'; setWorkflowMode('Data Entry')" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.targetWorkflow==='Data Entry'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">Data Entry</button>
+            <button onclick="state.workbenchFilter.workflowState='ALL'; setWorkflowMode('QC')" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.targetWorkflow==='QC'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">QC</button>
           </div>
           <input type="text" value="${escHtml(f.search)}" oninput="state.workbenchFilter.search=this.value; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
                  placeholder="Search case, study, product, associate..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
@@ -2418,6 +2440,7 @@ function renderWorkbench(el) {
             <option value="HELD" ${f.status==='HELD'?'selected':''}>Held</option>
           </select>
           ${f.dueBucket !== 'ALL' ? `<button onclick="state.workbenchFilter.dueBucket='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium">Due: ${escHtml(f.dueBucket)} &times;</button>` : ''}
+          ${f.workflowState && f.workflowState !== 'ALL' ? `<button onclick="state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-medium">Workflow: ${escHtml(f.workflowState)} &times;</button>` : ''}
         </div>
         <div class="flex items-center gap-2 text-xs">
           ${pendingRec > 0 ? `<button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Pending (${pendingRec})`}</button>` : ''}
