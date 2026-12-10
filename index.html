@@ -104,9 +104,13 @@
               <span id="dotMaster" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
               <span id="lblMaster" class="truncate text-slate-500">Resource Master: Required</span>
             </div>
-            <div class="flex items-center gap-1.5 min-w-0 max-w-[260px]">
+            <div class="flex items-center gap-1.5 min-w-0 max-w-[240px]">
               <span id="dotWorklist" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
               <span id="lblWorklist" class="truncate text-slate-500">ARGUS Worklist: Required</span>
+            </div>
+            <div class="flex items-center gap-1.5 min-w-0 max-w-[240px]">
+              <span id="dotTracker" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
+              <span id="lblTracker" class="truncate text-slate-500">Master Tracker: Optional</span>
             </div>
             <button onclick="openUploadModal()" class="text-slate-700 hover:text-slate-900 font-medium hover:underline">Manage</button>
           </div>
@@ -185,7 +189,7 @@
         </button>
       </div>
       <div class="p-6 space-y-4 overflow-y-auto">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div id="modalDropMaster" ondragover="handleDragOver(event,'modalDropMaster')" ondragleave="handleDragLeave(event,'modalDropMaster')" ondrop="handleDrop(event,'master')"
                onclick="document.getElementById('modalFileMaster').click()"
                class="border border-dashed border-slate-300 rounded-xl p-4 hover:border-slate-500 hover:bg-slate-50/70 transition cursor-pointer flex flex-col justify-between min-h-[135px]">
@@ -206,6 +210,17 @@
               <p class="text-[11px] text-slate-500 mt-1">Auto-detects ARGUS headers or column letters (Q, U, AL, AU) with editable column mapping below.</p>
             </div>
             <div id="modalWorklistStatus" class="mt-3 text-[11px] font-medium text-slate-500">Click or drop .xlsx / .csv file</div>
+          </div>
+
+          <div id="modalDropTracker" ondragover="handleDragOver(event,'modalDropTracker')" ondragleave="handleDragLeave(event,'modalDropTracker')" ondrop="handleDrop(event,'tracker')"
+               onclick="document.getElementById('modalFileTracker').click()"
+               class="border border-dashed border-slate-300 rounded-xl p-4 hover:border-slate-500 hover:bg-slate-50/70 transition cursor-pointer flex flex-col justify-between min-h-[135px]">
+            <input id="modalFileTracker" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'tracker'); this.value='';" />
+            <div>
+              <div class="text-xs font-semibold text-slate-900">3. Master Tracker <span class="text-[10px] font-normal text-slate-400">(Optional)</span></div>
+              <p class="text-[11px] text-slate-500 mt-1">Reconciles prior assignments to prevent duplicate allocation across runs.</p>
+            </div>
+            <div id="modalTrackerStatus" class="mt-3 text-[11px] font-medium text-slate-500">Click or drop .xlsx / .csv file</div>
           </div>
         </div>
 
@@ -520,6 +535,7 @@ const state = {
   fallbackApproved: false,
   masterFileName: '',
   worklistFileName: '',
+  trackerFileName: '',
   rawWorklistGrid: null, // cached rows for interactive column remapping
   rawWorklistSheetName: '',
   worklistMapping: {},
@@ -627,6 +643,7 @@ function saveSession() {
   const payload = {
     masterFileName: state.masterFileName,
     worklistFileName: state.worklistFileName,
+    trackerFileName: state.trackerFileName,
     targetWorkflow: state.targetWorkflow,
     activeView: state.activeView,
     targets: state.targets,
@@ -661,6 +678,7 @@ async function restoreSession() {
     if (!p || (!p.associates?.length && !p.rawCases?.length)) return false;
     state.masterFileName = p.masterFileName || '';
     state.worklistFileName = p.worklistFileName || '';
+    state.trackerFileName = p.trackerFileName || '';
     state.targetWorkflow = p.targetWorkflow || 'Data Entry';
     if (p.activeView) state.activeView = p.activeView;
     if (p.targets) state.targets = p.targets;
@@ -717,7 +735,7 @@ function handleDragOver(e, id) { e.preventDefault(); document.getElementById(id)
 function handleDragLeave(e, id) { document.getElementById(id)?.classList.remove('drop-active'); }
 function handleDrop(e, mode) {
   e.preventDefault();
-  ['dropOnboardMaster','dropOnboardWorklist','modalDropMaster','modalDropWorklist'].forEach(id => document.getElementById(id)?.classList.remove('drop-active'));
+  ['dropOnboardMaster','dropOnboardWorklist','dropOnboardTracker','modalDropMaster','modalDropWorklist','modalDropTracker'].forEach(id => document.getElementById(id)?.classList.remove('drop-active'));
   const file = e.dataTransfer?.files?.[0];
   if (file) handleFileUpload(file, mode);
 }
@@ -729,52 +747,61 @@ function handleFileUpload(file, mode) {
     try {
       const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array', cellDates: false });
       const sheetNames = wb.SheetNames || [];
-      let parsedMaster = false, parsedWorklist = false;
+      let parsedMaster = false, parsedWorklist = false, parsedTracker = false;
       const notes = [];
 
-      const cap450Name = sheetNames.find(n => /capac.*450/i.test(n));
-      const volName = sheetNames.find(n => /volume\s*sheet/i.test(n));
-      if (cap450Name) { parseCapacitySheet(wb.Sheets[cap450Name]); notes.push(`Targets parsed from "${cap450Name}"`); }
-      if (volName) parseVolumeSheet(wb.Sheets[volName]);
-
-      const masterName = sheetNames.find(n => /master\s*sheet/i.test(n)) ||
-        sheetNames.find(n => {
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, range: 0 });
-          const hdr = (rows[0] || []).map(x => String(x || '').toLowerCase()).join('|');
-          return hdr.includes('associate name') || hdr.includes('employee #') || hdr.includes('current role');
-        });
-
-      if (masterName && mode !== 'worklist') {
-        const count = parseMasterSheet(wb.Sheets[masterName], file.name);
-        if (count > 0) { parsedMaster = true; notes.push(`Resource Master: ${count} associates from "${masterName}"`); }
+      const trackerName = sheetNames.find(n => /master\s*tracker|assignment\s*master/i.test(n)) ||
+        (mode === 'tracker' ? sheetNames[0] : null);
+      if (trackerName && mode === 'tracker') {
+        const count = parseMasterTrackerSheet(wb.Sheets[trackerName], file.name);
+        if (count > 0) { parsedTracker = true; notes.push(`Master Tracker: ${count} tracked assignments from "${trackerName}"`); }
       }
 
-      const worklistName = sheetNames.find(n => /worklist|argus|cases|allocation/i.test(n)) ||
-        sheetNames.find(n => {
-          if (n === masterName) return false;
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, range: 0 });
-          const hdr = (rows[0] || []).map(x => String(x || '').toLowerCase()).join('|');
-          return hdr.includes('case id') || hdr.includes('case number') || hdr.includes('report type') || hdr.includes('suspect product');
-        }) || (mode === 'worklist' ? sheetNames[0] : null);
+      if (mode !== 'tracker') {
+        const cap450Name = sheetNames.find(n => /capac.*450/i.test(n));
+        const volName = sheetNames.find(n => /volume\s*sheet/i.test(n));
+        if (cap450Name) { parseCapacitySheet(wb.Sheets[cap450Name]); notes.push(`Targets parsed from "${cap450Name}"`); }
+        if (volName) parseVolumeSheet(wb.Sheets[volName]);
 
-      if (worklistName && (mode === 'worklist' || !parsedMaster || /worklist|argus|cases/i.test(worklistName))) {
-        const grid = XLSX.utils.sheet_to_json(wb.Sheets[worklistName], { header: 1, defval: '' });
-        if (grid.length >= 2) {
-          state.rawWorklistGrid = grid;
-          state.rawWorklistSheetName = worklistName;
-          state.worklistFileName = file.name;
-          state.worklistMapping = autoDetectWorklistMapping(grid[0]);
-          const count = ingestWorklistFromGrid(grid, state.worklistMapping, file.name, worklistName);
-          if (count > 0) {
-            parsedWorklist = true;
-            notes.push(`ARGUS Worklist: ${count} cases from "${worklistName}"`);
-            renderColumnMapperUI(grid[0], state.worklistMapping);
+        const masterName = sheetNames.find(n => /master\s*sheet/i.test(n)) ||
+          sheetNames.find(n => {
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, range: 0 });
+            const hdr = (rows[0] || []).map(x => String(x || '').toLowerCase()).join('|');
+            return hdr.includes('associate name') || hdr.includes('employee #') || hdr.includes('current role');
+          });
+
+        if (masterName && mode !== 'worklist') {
+          const count = parseMasterSheet(wb.Sheets[masterName], file.name);
+          if (count > 0) { parsedMaster = true; notes.push(`Resource Master: ${count} associates from "${masterName}"`); }
+        }
+
+        const worklistName = sheetNames.find(n => /worklist|argus|cases|allocation/i.test(n)) ||
+          sheetNames.find(n => {
+            if (n === masterName) return false;
+            const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, range: 0 });
+            const hdr = (rows[0] || []).map(x => String(x || '').toLowerCase()).join('|');
+            return hdr.includes('case id') || hdr.includes('case number') || hdr.includes('report type') || hdr.includes('suspect product');
+          }) || (mode === 'worklist' ? sheetNames[0] : null);
+
+        if (worklistName && (mode === 'worklist' || !parsedMaster || /worklist|argus|cases/i.test(worklistName))) {
+          const grid = XLSX.utils.sheet_to_json(wb.Sheets[worklistName], { header: 1, defval: '' });
+          if (grid.length >= 2) {
+            state.rawWorklistGrid = grid;
+            state.rawWorklistSheetName = worklistName;
+            state.worklistFileName = file.name;
+            state.worklistMapping = autoDetectWorklistMapping(grid[0]);
+            const count = ingestWorklistFromGrid(grid, state.worklistMapping, file.name, worklistName);
+            if (count > 0) {
+              parsedWorklist = true;
+              notes.push(`ARGUS Worklist: ${count} cases from "${worklistName}"`);
+              renderColumnMapperUI(grid[0], state.worklistMapping);
+            }
           }
         }
       }
 
-      if (!parsedMaster && !parsedWorklist) {
-        showToast('Could not detect Resource Master or ARGUS Worklist columns.', 'amber');
+      if (!parsedMaster && !parsedWorklist && !parsedTracker) {
+        showToast('Could not detect Resource Master, ARGUS Worklist, or Master Tracker columns.', 'amber');
         return;
       }
 
@@ -952,6 +979,57 @@ function parseVolumeSheet(sheet) {
       const v = parseFloat(r[1]); if (!isNaN(v) && v > 0 && v < 1) state.shrinkage = v;
     }
   }
+}
+
+function parseMasterTrackerSheet(sheet, fileName) {
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+  if (rows.length < 2) return 0;
+  const hdr = rows[0].map(h => cleanStr(h).toLowerCase());
+  const findCol = (names, fallback) => {
+    for (const n of names) {
+      const i = hdr.findIndex(h => h === n || h.includes(n));
+      if (i >= 0) return i;
+    }
+    return fallback;
+  };
+  const iCase = findCol(['case id', 'case number', 'case_id', 'case no'], 0);
+  const iOwner = findCol(['owner', 'assigned owner', 'assigned user', 'associate', 'owner name'], 1);
+  const iOwnerId = findCol(['owner id', 'emp', 'employee #', 'emp id'], -1);
+  const iWf = findCol(['workflow', 'stage', 'stream'], 2);
+  const iStatus = findCol(['acceptance status', 'status'], 3);
+  const iTs = findCol(['assigned at', 'timestamp', 'date'], 4);
+
+  let count = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const cid = cleanStr(r[iCase]);
+    if (!cid) continue;
+    const rawOwner = cleanStr(r[iOwner]);
+    const rawOwnerId = iOwnerId >= 0 ? cleanStr(r[iOwnerId]) : '';
+    const ownerLookup = (rawOwnerId || rawOwner).split('_')[0].trim().toLowerCase();
+    const assoc = state.associates.find(a =>
+      (rawOwnerId && a.empId.toLowerCase() === rawOwnerId.toLowerCase()) ||
+      (rawOwner && a.name.toLowerCase() === rawOwner.toLowerCase()) ||
+      (ownerLookup && a.name.toLowerCase() === ownerLookup)
+    );
+    const wfStr = cleanStr(r[iWf]).toLowerCase();
+    const wfCat = (wfStr.includes('qc') || wfStr.includes('quality')) ? 'QC'
+      : wfStr.includes('intake') ? 'Intake' : 'Data Entry';
+    const accStatus = cleanStr(r[iStatus]) || 'Tracked';
+    state.masterTracker[cid] = {
+      ownerId: assoc ? assoc.empId : (rawOwnerId || rawOwner),
+      ownerName: assoc ? assoc.name : (rawOwner || rawOwnerId || 'Tracked Owner'),
+      workflow: wfCat,
+      assignedAt: cleanStr(r[iTs]) || new Date().toISOString(),
+      accepted: accStatus.toLowerCase().includes('accept'),
+      acceptanceStatus: accStatus,
+      acceptedAt: accStatus.toLowerCase().includes('accept') ? new Date().toISOString() : null,
+      fromTrackerFile: true
+    };
+    count++;
+  }
+  if (count > 0) state.trackerFileName = fileName;
+  return count;
 }
 
 function enrichAssociate(raw) {
@@ -1185,9 +1263,13 @@ function findDedicatedMapping(c) {
 }
 
 function seedMasterTrackerFromCases() {
-  state.masterTracker = {};
+  const preserved = {};
+  for (const [cid, entry] of Object.entries(state.masterTracker || {})) {
+    if (entry && entry.fromTrackerFile) preserved[cid] = entry;
+  }
+  state.masterTracker = preserved;
   for (const c of state.rawCases) {
-    if (c.assignedOwnerId) {
+    if (c.assignedOwnerId && !state.masterTracker[c.caseId]) {
       const ownerBase = c.assignedOwnerId.split('_')[0].trim().toLowerCase();
       const assoc = state.associates.find(a =>
         a.empId === c.assignedOwnerId ||
@@ -1965,7 +2047,7 @@ function clearAllData() {
   try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   Object.assign(state, {
     associates: [], rawCases: [], evaluatedCases: [], excludedCases: [], exceptions: [],
-    masterTracker: {}, dedicatedRules: [], auditLog: [], masterFileName: '', worklistFileName: '',
+    masterTracker: {}, dedicatedRules: [], auditLog: [], masterFileName: '', worklistFileName: '', trackerFileName: '',
     rawWorklistGrid: null, runId: '', selectedCaseId: null, reassignOwnerId: '', lastNotificationPreview: null, podLeadFilter: 'ALL'
   });
   const el = document.getElementById('lblSaveStatus');
@@ -2190,39 +2272,53 @@ function getPodAssociates() {
 }
 
 function renderOnboarding(el) {
-  const mDone = hasMaster(), wDone = hasWorklist();
+  const mDone = hasMaster(), wDone = hasWorklist(), tDone = !!state.trackerFileName;
+  const tCount = Object.keys(state.masterTracker || {}).length;
   el.innerHTML = `
-    <div class="max-w-3xl mx-auto py-8 sm:py-12 space-y-6">
+    <div class="max-w-4xl mx-auto py-8 sm:py-12 space-y-6">
       <div class="space-y-1.5">
-        <h2 class="text-xl font-semibold text-slate-900 tracking-tight">Upload both Excel workbooks to begin</h2>
-        <p class="text-sm text-slate-500">Upload your Resource Master and ARGUS Worklist below. Once both files are loaded, cases auto-allocate and open in Overview. All files stay local and clear on page refresh.</p>
+        <h2 class="text-xl font-semibold text-slate-900 tracking-tight">Upload your Excel workbooks to begin</h2>
+        <p class="text-sm text-slate-500">Upload your Resource Master and ARGUS Worklist (plus an optional Master Tracker to reconcile prior assignments). Once both required files are loaded, cases auto-allocate and open in Overview.</p>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div id="dropOnboardMaster" ondragover="handleDragOver(event,'dropOnboardMaster')" ondragleave="handleDragLeave(event,'dropOnboardMaster')" ondrop="handleDrop(event,'master')"
              onclick="document.getElementById('fileOnboardMaster').click()"
-             class="bg-white border ${mDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-6 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
+             class="bg-white border ${mDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-5 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
           <input id="fileOnboardMaster" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'master'); this.value='';" />
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <div class="text-sm font-semibold text-slate-900">1. Resource & Capacity Master</div>
+              <div class="text-sm font-semibold text-slate-900">1. Resource Master</div>
               ${mDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">Required</span>'}
             </div>
             <p class="text-xs text-slate-500 leading-relaxed">Drop <code class="bg-slate-100 px-1 rounded text-slate-700">HC_Master_Data*.xlsx</code>. Parses <code class="text-slate-700">Master Sheet</code>, <code class="text-slate-700">Capacity - 450</code>, and <code class="text-slate-700">Volume Sheet</code>.</p>
           </div>
-          <div class="pt-4 text-xs font-medium ${mDone ? 'text-emerald-700' : 'text-slate-900'}">${mDone ? `✓ ${escHtml(state.masterFileName)} (${state.associates.length} associates) — Click to replace` : 'Select or drop .xlsx file →'}</div>
+          <div class="pt-4 text-xs font-medium ${mDone ? 'text-emerald-700' : 'text-slate-900'}">${mDone ? `✓ ${escHtml(state.masterFileName)} (${state.associates.length})` : 'Select or drop .xlsx →'}</div>
         </div>
         <div id="dropOnboardWorklist" ondragover="handleDragOver(event,'dropOnboardWorklist')" ondragleave="handleDragLeave(event,'dropOnboardWorklist')" ondrop="handleDrop(event,'worklist')"
              onclick="document.getElementById('fileOnboardWorklist').click()"
-             class="bg-white border ${wDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-6 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
+             class="bg-white border ${wDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-5 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
           <input id="fileOnboardWorklist" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'worklist'); this.value='';" />
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
               <div class="text-sm font-semibold text-slate-900">2. ARGUS Worklist</div>
               ${wDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">Required</span>'}
             </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Drop <code class="bg-slate-100 px-1 rounded text-slate-700">Workflow_Dashboard_V9.xlsx</code> or your daily ARGUS export (<code class="text-slate-700">.xlsx</code> / <code class="text-slate-700">.csv</code>).</p>
+            <p class="text-xs text-slate-500 leading-relaxed">Drop <code class="bg-slate-100 px-1 rounded text-slate-700">Workflow_Dashboard_V9.xlsx</code> or your daily ARGUS export.</p>
           </div>
-          <div class="pt-4 text-xs font-medium ${wDone ? 'text-emerald-700' : 'text-slate-900'}">${wDone ? `✓ ${escHtml(state.worklistFileName)} (${state.rawCases.length} rows) — Click to replace` : 'Select or drop .xlsx / .csv file →'}</div>
+          <div class="pt-4 text-xs font-medium ${wDone ? 'text-emerald-700' : 'text-slate-900'}">${wDone ? `✓ ${escHtml(state.worklistFileName)} (${state.rawCases.length})` : 'Select or drop .xlsx / .csv →'}</div>
+        </div>
+        <div id="dropOnboardTracker" ondragover="handleDragOver(event,'dropOnboardTracker')" ondragleave="handleDragLeave(event,'dropOnboardTracker')" ondrop="handleDrop(event,'tracker')"
+             onclick="document.getElementById('fileOnboardTracker').click()"
+             class="bg-white border ${tDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-5 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
+          <input id="fileOnboardTracker" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'tracker'); this.value='';" />
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold text-slate-900">3. Master Tracker</div>
+              ${tDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[10px] font-medium">Optional</span>'}
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">Drop an existing Assignment Master / Tracker workbook to prevent duplicate assignment of previously allocated cases.</p>
+          </div>
+          <div class="pt-4 text-xs font-medium ${tDone ? 'text-emerald-700' : 'text-slate-600'}">${tDone ? `✓ ${escHtml(state.trackerFileName)} (${tCount} tracked)` : 'Select or drop .xlsx / .csv →'}</div>
         </div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
@@ -3061,6 +3157,21 @@ function updateSourceIndicators() {
   } else {
     dw.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0'; lw.textContent = 'ARGUS Worklist: Required'; lw.className = 'truncate text-slate-500';
     if (mw) { mw.textContent = 'Click or drop .xlsx / .csv file'; mw.className = 'mt-3 text-[11px] font-medium text-slate-500'; }
+  }
+  const dt = document.getElementById('dotTracker'), lt = document.getElementById('lblTracker');
+  const mt = document.getElementById('modalTrackerStatus');
+  const trackerCount = Object.keys(state.masterTracker || {}).length;
+  if (dt && lt) {
+    if (state.trackerFileName) {
+      dt.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'; lt.textContent = `${state.trackerFileName} (${trackerCount})`; lt.className = 'truncate text-slate-800 font-medium';
+      if (mt) { mt.textContent = `Loaded: ${state.trackerFileName} (${trackerCount} tracked)`; mt.className = 'mt-3 text-[11px] font-medium text-emerald-700'; }
+    } else if (trackerCount > 0) {
+      dt.className = 'w-2 h-2 rounded-full bg-blue-500 shrink-0'; lt.textContent = `Master Tracker: ${trackerCount} live`; lt.className = 'truncate text-slate-700 font-medium';
+      if (mt) { mt.textContent = `${trackerCount} live tracked (upload .xlsx to merge)`; mt.className = 'mt-3 text-[11px] font-medium text-slate-600'; }
+    } else {
+      dt.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0'; lt.textContent = 'Master Tracker: Optional'; lt.className = 'truncate text-slate-500';
+      if (mt) { mt.textContent = 'Click or drop .xlsx / .csv file'; mt.className = 'mt-3 text-[11px] font-medium text-slate-500'; }
+    }
   }
   const hasAny = hasMaster() || hasWorklist();
   document.getElementById('btnRunEngine').disabled = !hasAny;
