@@ -470,32 +470,33 @@ const DEFAULT_RULES = {
   weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
   reportTypes: ['Clinical Trial', 'Clinical Trial EDC', 'PMS'],
   exclProducts: ['ViiV'],
-  clinicalClasses: ['In-form paper', 'RXCT', 'VXCT'],
+  clinicalClasses: ['Rx_CT Veeva', 'Vx_CT', 'Rx_CT Paper', 'Rx_CT RAVE', 'Rx_CT Inform', 'In-form paper', 'RXCT', 'VXCT'],
   exclStudies: ['PSP', 'Market Research', 'REMS', 'FACILITATED COLLECT', 'non-GSK'],
   allowE2BRefs: ['Hansoh']
 };
 
 const WORKLIST_FIELDS = [
-  { key: 'caseId', label: 'Case ID *', synonyms: ['case id', 'case number', 'argus case id', 'case_id', 'safety report id'], wideIdx: 0 },
+  { key: 'caseId', label: 'Case ID *', synonyms: ['case number', 'case id', 'argus case id', 'case_id', 'safety report id'], wideIdx: 0 },
   { key: 'reportType', label: 'Report Type (Col Q)', synonyms: ['report type', 'report_type'], wideIdx: 16 },
-  { key: 'product', label: 'First Suspect Product (Col U)', synonyms: ['first suspect product', 'suspect product', 'product', 'primary suspect product'], wideIdx: 20 },
+  { key: 'product', label: 'First Suspect Product (Col U)', synonyms: ['first suspect product', 'first suspect product group', 'suspect product', 'product name', 'product', 'primary suspect product'], wideIdx: 20 },
   { key: 'clinicalClass', label: 'Clinical Class (Col AU)', synonyms: ['clinical case type classification', 'case type classification', 'clinical class'], wideIdx: 46 },
-  { key: 'workflowState', label: 'Workflow State Name', synonyms: ['workflow state name', 'workflow state', 'workflow'] },
-  { key: 'studyId', label: 'Study / Protocol ID', synonyms: ['study/protocol id', 'study id', 'protocol id', 'study number', 'protocol number', 'protocol'] },
-  { key: 'e2bPartner', label: 'E2B Partner Type (Col AL)', synonyms: ['e2b partner type', 'e2b partner'], wideIdx: 37 },
-  { key: 'e2bCompanyRef', label: 'E2B Company Ref', synonyms: ['e2b company number ref', 'company number ref', 'e2b ref'] },
-  { key: 'regDueDate', label: 'Reg/LP/CRO Due Date', synonyms: ['reg/lp/cro due date', 'regulatory due date', 'reg due date', 'due date'] },
-  { key: 'kpiDueDate', label: 'KPI Due Date', synonyms: ['kpi due date', 'internal kpi due date', 'kpi due'] },
-  { key: 'seriousness', label: 'Seriousness', synonyms: ['seriousness', 'serious'] },
-  { key: 'fatal', label: 'Fatal Flag', synonyms: ['fatal', 'fatal outcome'] },
-  { key: 'susar', label: 'SUSAR Flag', synonyms: ['susar', 'is susar'] },
-  { key: 'susarDay', label: 'SUSAR Day / Age', synonyms: ['susar day', 'case age', 'days open'] },
-  { key: 'followUpPending', label: 'Follow-up Pending', synonyms: ['follow up pending', 'follow-up pending', 'fu pending'] },
-  { key: 'sponsorPriority', label: 'Sponsor Priority', synonyms: ['sponsor priority', 'business priority', 'priority flag'] },
-  { key: 'causality', label: 'Causality', synonyms: ['causality', 'reporter causality', 'company causality'] },
-  { key: 'tag', label: 'Special Requirement / Tag', synonyms: ['special requirement', 'tag', 'category', 'dedicated tag'] },
-  { key: 'assignedOwnerId', label: 'Assigned Owner', synonyms: ['assigned owner id', 'owner id', 'assigned to', 'owner'] },
-  { key: 'acceptanceStatus', label: 'Acceptance Status', synonyms: ['acceptance status'] }
+  { key: 'workflowState', label: 'Workflow State (Col X)', synonyms: ['state name', 'workflow state name', 'workflow state', 'workflow'], wideIdx: 23 },
+  { key: 'studyId', label: 'Study / Protocol ID (Col R)', synonyms: ['study/protocol id', 'study number', 'study id', 'protocol id', 'protocol number', 'protocol'], wideIdx: 17 },
+  { key: 'e2bPartner', label: 'E2B Partner Type (Col AM)', synonyms: ['e2b partner type', 'e2b partner'], wideIdx: 38 },
+  { key: 'e2bCompanyRef', label: 'E2B Company Ref (Col AO)', synonyms: ['e2b company number ref', 'company number ref', 'e2b ref'], wideIdx: 40 },
+  { key: 'regDueDate', label: 'Reg/LP/CRO Due Date (Col AW)', synonyms: ['regulatory due date derived', 'reg/lp/cro due date', 'regulatory due date', 'reg due date', 'due date'], wideIdx: 48 },
+  { key: 'kpiDueDate', label: 'KPI Due Date (Col AX)', synonyms: ['kpi due date derived', 'kpi due date', 'internal kpi due date', 'kpi due'], wideIdx: 49 },
+  { key: 'seriousness', label: 'Seriousness (Col Z)', synonyms: ['is serious', 'seriousness', 'serious', 'seriousness type'], wideIdx: 25 },
+  { key: 'fatal', label: 'Fatal Flag (Col AA)', synonyms: ['is fatal', 'fatal', 'fatal outcome'], wideIdx: 26 },
+  { key: 'susar', label: 'SUSAR Flag (Col Y)', synonyms: ['is susar', 'susar'], wideIdx: 24 },
+  { key: 'susarDay', label: 'SUSAR Day / Age (Col L)', synonyms: ['on day from initial/fu gsk receipt date', 'susar day', 'case age', 'days open'], wideIdx: 11 },
+  { key: 'followUpPending', label: 'Follow-up Pending', synonyms: ['follow up pending', 'follow-up pending', 'fu pending'], wideIdx: -1 },
+  { key: 'sponsorPriority', label: 'Sponsor Priority', synonyms: ['sponsor priority', 'business priority', 'priority flag'], wideIdx: -1 },
+  { key: 'causality', label: 'Causality (Col AC)', synonyms: ['is causality', 'causality', 'reporter causality', 'company causality'], wideIdx: 28 },
+  { key: 'initialOrFollowup', label: 'Initial / Follow-up (Col B)', synonyms: ['initial/followup', 'initial/follow-up', 'initial or follow-up'], wideIdx: 1 },
+  { key: 'tag', label: 'Special Requirement / Tag', synonyms: ['special requirement', 'tag', 'category', 'dedicated tag'], wideIdx: -1 },
+  { key: 'assignedOwnerId', label: 'Assigned Owner (Col AD)', synonyms: ['assigned user name', 'assigned owner id', 'owner id', 'assigned to', 'owner'], wideIdx: 29 },
+  { key: 'acceptanceStatus', label: 'Acceptance Status', synonyms: ['acceptance status'], wideIdx: -1 }
 ];
 
 function daysDiff(targetDateStr, baseDateStr = TODAY_STR) {
@@ -772,7 +773,7 @@ function autoDetectWorklistMapping(headerRow) {
     for (const syn of f.synonyms) {
       if (syn in hMap) { found = hMap[syn]; break; }
     }
-    if (found === -1 && isWide && f.wideIdx !== undefined && headers.length > f.wideIdx) found = f.wideIdx;
+    if (found === -1 && isWide && f.wideIdx !== undefined && f.wideIdx >= 0 && headers.length > f.wideIdx) found = f.wideIdx;
     mapping[f.key] = found;
   });
   return mapping;
@@ -824,16 +825,27 @@ function colIndexToLetter(idx) {
 function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
   const get = (row, key) => { const idx = mapping[key]; return (idx !== undefined && idx >= 0 && row[idx] !== undefined) ? row[idx] : ''; };
   const toBool = v => ['yes', 'true', '1', 'y', 'fatal', 'susar'].includes(String(v ?? '').trim().toLowerCase());
+  const hdrs = (rows[0] || []).map(h => String(h || '').trim().toLowerCase().replace(/\s+/g, ' '));
+  const viivColIdx = hdrs.indexOf('case has viiv suspect');
+  const prodNameIdx = hdrs.indexOf('product name');
   const parsed = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     const caseId = cleanStr(get(r, 'caseId'));
     if (!caseId) continue;
     const assignedOwnerId = cleanStr(get(r, 'assignedOwnerId'));
+    const rawSer = cleanStr(get(r, 'seriousness'));
+    const serNorm = rawSer.toLowerCase();
+    const seriousness = serNorm === 'yes' ? 'Serious' : serNorm === 'no' ? 'Non-Serious' : rawSer;
+    const prodGroup = cleanStr(get(r, 'product'));
+    const prodName = prodNameIdx >= 0 ? cleanStr(r[prodNameIdx]) : '';
+    const viivFlag = (viivColIdx >= 0 && toBool(r[viivColIdx])) || prodGroup.toLowerCase().includes('viiv');
     parsed.push({
       caseId,
       reportType: cleanStr(get(r, 'reportType')),
-      product: cleanStr(get(r, 'product')),
+      product: prodName && prodGroup && prodName !== prodGroup ? `${prodName} (${prodGroup})` : (prodName || prodGroup),
+      productGroup: prodGroup,
+      viivFlag,
       clinicalClass: cleanStr(get(r, 'clinicalClass')),
       workflowState: cleanStr(get(r, 'workflowState')) || 'Data Entry Standard',
       studyId: cleanStr(get(r, 'studyId')),
@@ -841,14 +853,14 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       e2bCompanyRef: cleanStr(get(r, 'e2bCompanyRef')),
       regDueDate: excelSerialToISO(get(r, 'regDueDate')),
       kpiDueDate: excelSerialToISO(get(r, 'kpiDueDate')),
-      seriousness: cleanStr(get(r, 'seriousness')),
+      seriousness,
       fatal: toBool(get(r, 'fatal')),
       susar: toBool(get(r, 'susar')),
       susarDay: parseInt(get(r, 'susarDay'), 10) || 0,
       followUpPending: toBool(get(r, 'followUpPending')),
       sponsorPriority: toBool(get(r, 'sponsorPriority')),
       causality: cleanStr(get(r, 'causality')),
-      initialOrFollowup: 'Initial',
+      initialOrFollowup: cleanStr(get(r, 'initialOrFollowup')) || 'Initial',
       complexProtocol: false,
       tag: cleanStr(get(r, 'tag')),
       assignedOwnerId,
@@ -992,21 +1004,25 @@ function evaluateStep2Filters(c, targetWorkflow) {
   checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
   if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
 
-  const prod = (c.product || '').trim();
-  const prodPass = !r.exclProducts.some(kw => kw && prod.toLowerCase().includes(kw.toLowerCase()));
+  const prod = (c.productGroup || c.product || '').trim();
+  const prodPass = !c.viivFlag && !r.exclProducts.some(kw => kw && prod.toLowerCase().includes(kw.toLowerCase()));
   checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank)', pass: prodPass, rule: `Exclude: ${r.exclProducts.join(', ')}` });
-  if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod}"`; }
+  if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod || 'ViiV'}"`; }
 
   const cc = (c.clinicalClass || '').trim();
-  const ccPass = cc === '' || r.clinicalClasses.map(x => x.toLowerCase()).includes(cc.toLowerCase());
+  const ccNorm = cc.toLowerCase().replace(/_/g, ' ');
+  const ccPass = cc === '' || r.clinicalClasses.some(x => {
+    const xn = x.toLowerCase().replace(/_/g, ' ');
+    return ccNorm === xn || ccNorm.includes(xn);
+  });
   checks.push({ step: '2.3', field: 'Clinical Class (Col AU)', value: cc || '(blank)', pass: ccPass, rule: `Include: ${r.clinicalClasses.join(', ')}, blank` });
   if (!ccPass && inScope) { inScope = false; firstExclusionReason = `2.3 Excluded Classification: "${cc}"`; }
 
-  const wf = (c.workflowState || '').trim().toLowerCase();
+  const wf = (c.workflowState || '').trim().toLowerCase().replace(/_/g, ' ');
   const wfPass = targetWorkflow === 'Data Entry'
     ? ['data entry standard', 'data entry bolus'].includes(wf)
-    : ['quality review', 'data entry qc', 'qc', 'quality check'].includes(wf);
-  checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry Standard / Bolus' : 'Quality Review / QC' });
+    : ['case qc standard', 'case qc bolus', 'quality review', 'data entry qc', 'qc', 'quality check'].includes(wf);
+  checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry Standard / Bolus' : 'Case QC Standard / Quality Review' });
   if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
 
   const st = (c.studyId || '').trim();
@@ -1123,12 +1139,18 @@ function seedMasterTrackerFromCases() {
   state.masterTracker = {};
   for (const c of state.rawCases) {
     if (c.assignedOwnerId) {
-      const assoc = state.associates.find(a => a.empId === c.assignedOwnerId || a.name.toLowerCase() === c.assignedOwnerId.toLowerCase());
-      const wfCat = (c.workflowState || '').toLowerCase().includes('quality') ? 'QC'
-        : (c.workflowState || '').toLowerCase().includes('intake') ? 'Intake' : 'Data Entry';
+      const ownerBase = c.assignedOwnerId.split('_')[0].trim().toLowerCase();
+      const assoc = state.associates.find(a =>
+        a.empId === c.assignedOwnerId ||
+        a.name.toLowerCase() === c.assignedOwnerId.toLowerCase() ||
+        (ownerBase && a.name.toLowerCase() === ownerBase)
+      );
+      const wfLow = (c.workflowState || '').toLowerCase();
+      const wfCat = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC'
+        : wfLow.includes('intake') ? 'Intake' : 'Data Entry';
       state.masterTracker[c.caseId] = {
         ownerId: assoc ? assoc.empId : c.assignedOwnerId,
-        ownerName: assoc ? assoc.name : c.assignedOwnerId,
+        ownerName: assoc ? assoc.name : c.assignedOwnerId.split('_')[0].trim(),
         workflow: wfCat, assignedAt: new Date().toISOString(),
         accepted: c.acceptanceStatus === 'Accepted',
         acceptanceStatus: c.acceptanceStatus || 'Accepted',
@@ -2285,10 +2307,10 @@ function renderDashboard(el) {
     const s = (c.workflowState || '').toLowerCase();
     const wCat = (s.includes('quality') || s.includes('qc')) ? 'QC' : s.includes('intake') ? 'Intake' : s.includes('data entry') ? 'Data Entry' : null;
     if (!wCat || (wCat !== 'Intake' && !evaluateStep2Filters(c, wCat).inScope)) return;
-    const k = c.workflowState || 'Unspecified';
+    const k = (c.workflowState || 'Unspecified').replace(/_/g, ' ');
     wfMap[k] = (wfMap[k] || 0) + 1;
   });
-  const wfColors = { 'Data Entry Standard': '#0f172a', 'Data Entry Bolus': '#475569', 'Quality Review': '#4f46e5', 'Data Entry QC': '#6366f1', 'Intake': '#0d9488' };
+  const wfColors = { 'Data Entry Standard': '#0f172a', 'Data Entry STANDARD': '#0f172a', 'Data Entry Bolus': '#475569', 'Case QC STANDARD': '#4f46e5', 'Quality Review': '#4f46e5', 'Data Entry QC': '#6366f1', 'Intake': '#0d9488' };
   renderD3SimpleBar('d3WorkflowChart', Object.entries(wfMap).map(([label, value]) => ({ label, value, color: wfColors[label] || '#334155' })));
 
   const wlItems = certPool.slice(0, 12).map(a => {
