@@ -398,12 +398,12 @@
           <select id="ovrNewAssoc" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white"></select>
         </div>
         <div>
-          <label class="block font-medium text-slate-700 mb-1">Controlled Override Reason</label>
+          <label class="block font-medium text-slate-700 mb-1">Reassignment Reason</label>
           <select id="ovrReasonCode" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">
-            <option value="Sponsor / Dedicated Protocol Requirement">Sponsor / Dedicated Protocol Requirement</option>
-            <option value="Subject Matter Expertise / Complex Protocol">Subject Matter Expertise / Complex Protocol</option>
             <option value="Urgent Due-Date Escalation / Load Rebalance">Urgent Due-Date Escalation / Load Rebalance</option>
             <option value="Unplanned Leave / Shift Coverage">Unplanned Leave / Shift Coverage</option>
+            <option value="Sponsor / Dedicated Protocol Requirement">Sponsor / Dedicated Protocol Requirement</option>
+            <option value="Subject Matter Expertise / Complex Protocol">Subject Matter Expertise / Complex Protocol</option>
             <option value="System Access / ARGUS Entitlement Constraint">System Access / ARGUS Entitlement Constraint</option>
             <option value="Safety Acquisition / EOSU / Line Listing">Safety Acquisition / EOSU / Line Listing</option>
             <option value="Authorized Overtime / Cross-Team Support">Authorized Overtime / Cross-Team Support</option>
@@ -411,12 +411,12 @@
         </div>
         <div>
           <label class="block font-medium text-slate-700 mb-1">Audit Notes (Optional)</label>
-          <textarea id="ovrNotes" rows="2" placeholder="Recorded in immutable audit export..." class="w-full border border-slate-200 rounded-lg px-3 py-2"></textarea>
+          <textarea id="ovrNotes" rows="2" placeholder="Recorded in audit export..." class="w-full border border-slate-200 rounded-lg px-3 py-2"></textarea>
         </div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 text-xs">
         <button onclick="closeOverrideModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">Cancel</button>
-        <button onclick="confirmOverride()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Confirm Override</button>
+        <button onclick="confirmOverride()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Confirm Reassignment</button>
       </div>
     </div>
   </div>
@@ -828,6 +828,8 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
   const hdrs = (rows[0] || []).map(h => String(h || '').trim().toLowerCase().replace(/\s+/g, ' '));
   const viivColIdx = hdrs.indexOf('case has viiv suspect');
   const prodNameIdx = hdrs.indexOf('product name');
+  const dueSoonIdx = hdrs.indexOf('due soon');
+  const serTypeIdx = hdrs.indexOf('seriousness type');
   const parsed = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -840,6 +842,8 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const prodGroup = cleanStr(get(r, 'product'));
     const prodName = prodNameIdx >= 0 ? cleanStr(r[prodNameIdx]) : '';
     const viivFlag = (viivColIdx >= 0 && toBool(r[viivColIdx])) || prodGroup.toLowerCase().includes('viiv');
+    const regDueDate = excelSerialToISO(get(r, 'regDueDate')) || (dueSoonIdx >= 0 ? excelSerialToISO(r[dueSoonIdx]) : '');
+    const fatalFlag = toBool(get(r, 'fatal')) || (serTypeIdx >= 0 && String(r[serTypeIdx] || '').toLowerCase().includes('fatal'));
     parsed.push({
       caseId,
       reportType: cleanStr(get(r, 'reportType')),
@@ -851,10 +855,10 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       studyId: cleanStr(get(r, 'studyId')),
       e2bPartner: cleanStr(get(r, 'e2bPartner')),
       e2bCompanyRef: cleanStr(get(r, 'e2bCompanyRef')),
-      regDueDate: excelSerialToISO(get(r, 'regDueDate')),
+      regDueDate,
       kpiDueDate: excelSerialToISO(get(r, 'kpiDueDate')),
       seriousness,
-      fatal: toBool(get(r, 'fatal')),
+      fatal: fatalFlag,
       susar: toBool(get(r, 'susar')),
       susarDay: parseInt(get(r, 'susarDay'), 10) || 0,
       followUpPending: toBool(get(r, 'followUpPending')),
@@ -1255,6 +1259,9 @@ function runAssignmentEngine() {
 
   inScopeList.sort((a, b) => a.sortScore !== b.sortScore ? a.sortScore - b.sortScore : a.caseId.localeCompare(b.caseId));
 
+  let autoAllocatedCount = 0;
+  const runTs = now.toISOString();
+
   for (const c of inScopeList) {
     const dedicatedAssocId = c.dedicatedRule ? c.dedicatedRule.associateId : null;
     const matrix = state.associates.map(a => evaluateEligibilityForCase(c, a, targetWorkflow, simulatedLoad, dedicatedAssocId));
@@ -1271,22 +1278,46 @@ function runAssignmentEngine() {
       exceptions.push({
         id: `EXC-NOELIG-${c.caseId}`, type: capFull ? 'Capacity Exceeded' : 'No Eligible Associate', severity: 'Critical', caseId: c.caseId,
         systemAction: capFull ? 'Blocked above capacity.' : 'Held; constraints unmet.',
-        leadAction: capFull ? 'Adjust shift capacity or override.' : 'Review eligibility or override.',
-        detail: !hasMaster() ? 'Upload Resource Master Excel.' : (capFull ? `All certified associates at capacity for ${fmtCases(c.weight)}.` : `0 associates met all 7 hard constraints.`)
+        leadAction: capFull ? 'Adjust shift capacity or reassign.' : 'Review eligibility or reassign.',
+        detail: !hasMaster() ? 'Upload Resource Master Excel.' : (capFull ? `All approved associates at capacity for ${fmtCases(c.weight)}.` : `0 associates met all 7 hard constraints.`)
       });
       continue;
     }
 
     eligiblePool.sort((a, b) => Math.abs(b.remCap - a.remCap) > 0.01 ? b.remCap - a.remCap : a.utilBefore - b.utilBefore);
     const w = eligiblePool[0];
+    const allocLabel = c.dedicatedRule ? 'Auto-Allocated (Dedicated)' : 'Auto-Allocated';
     c.recommendedOwnerId = w.associate.empId;
     c.recommendedOwnerName = w.associate.name;
-    c.recommendationStatus = c.dedicatedRule ? 'Dedicated Match' : 'Recommended';
+    c.currentOwnerId = w.associate.empId;
+    c.currentOwnerName = w.associate.name;
+    c.alreadyAssigned = true;
+    c.acceptanceStatus = allocLabel;
+    c.recommendationStatus = allocLabel;
     c.workloadBefore = w.openLoad;
     c.workloadAfter = Number((w.openLoad + c.weight).toFixed(2));
     c.utilBefore = w.utilBefore;
     c.utilAfter = w.utilAfter;
     simulatedLoad[w.associate.empId] = c.workloadAfter;
+
+    // Auto-allocate directly into Master Tracker so all charts, capacity, and Reassignment Workbench are live immediately
+    state.masterTracker[c.caseId] = {
+      ownerId: w.associate.empId,
+      ownerName: w.associate.name,
+      workflow: targetWorkflow,
+      assignedAt: runTs,
+      accepted: false,
+      acceptanceStatus: allocLabel,
+      acceptedAt: null
+    };
+    const rawRef = state.rawCases.find(x => x.caseId === c.caseId);
+    if (rawRef) {
+      rawRef.assignedOwnerId = w.associate.empId;
+      rawRef.acceptanceStatus = allocLabel;
+      rawRef.history = rawRef.history || [];
+      rawRef.history.push({ ts: runTs, event: allocLabel, owner: w.associate.name, by: 'Auto-Allocator', note: `Run ${state.runId}` });
+    }
+    autoAllocatedCount++;
   }
 
   state.evaluatedCases = inScopeList;
@@ -1294,7 +1325,10 @@ function runAssignmentEngine() {
   state.exceptions = exceptions;
   if (!state.selectedCaseId && inScopeList.length) state.selectedCaseId = inScopeList[0].caseId;
 
-  logAudit({ action: 'RUN_EXECUTED', caseId: `${inScopeList.length} in-scope`, sourceLineage: `${state.worklistFileName || 'None'} | ${trigger}`, reason: `Workflow: ${targetWorkflow} • Mode: ${state.rules.weightedMode ? 'Weighted' : 'Flat 1.0'} • Rec: ${inScopeList.filter(x => x.recommendedOwnerId).length} • Excl: ${excluded.length}` });
+  if (autoAllocatedCount > 0) {
+    logAudit({ action: 'AUTO_ALLOCATED', caseId: `${autoAllocatedCount} cases`, sourceLineage: `${state.worklistFileName || 'None'} | ${trigger}`, reason: `Auto-allocated ${autoAllocatedCount} ${targetWorkflow} cases across eligible associates` });
+  }
+  logAudit({ action: 'RUN_EXECUTED', caseId: `${inScopeList.length} in-scope`, sourceLineage: `${state.worklistFileName || 'None'} | ${trigger}`, reason: `Workflow: ${targetWorkflow} • Auto-Allocated: ${autoAllocatedCount} • Held: ${inScopeList.filter(x => !x.alreadyAssigned).length}` });
   saveSession();
   renderAll();
 }
@@ -1534,11 +1568,22 @@ function markCaseAccepted(caseId) {
 function openOverrideModal(caseId) {
   const c = state.evaluatedCases.find(x => x.caseId === caseId); if (!c) return;
   state.overrideTargetCaseId = caseId;
+  const loadMap = computeActiveWorkloadMap(state.targetWorkflow);
   document.getElementById('ovrSub').textContent = `${c.caseId} • ${c.studyId || 'No Study'} • ${c.product}`;
-  document.getElementById('ovrOldOwner').textContent = c.recommendedOwnerName || c.currentOwnerName || 'Held';
+  document.getElementById('ovrOldOwner').textContent = c.currentOwnerName || c.recommendedOwnerName || 'Unassigned / Held';
   document.getElementById('ovrCaseMeta').textContent = `${c.priority} (#${c.tieBreakRank}) • ${fmtCases(c.weight)}`;
-  const sorted = [...state.associates].sort((a, b) => ((a.workflowCategory===state.targetWorkflow && a.certStatus==='Certified' && a.status==='Active')?0:1) - ((b.workflowCategory===state.targetWorkflow && b.certStatus==='Certified' && b.status==='Active')?0:1) || a.name.localeCompare(b.name));
-  document.getElementById('ovrNewAssoc').innerHTML = sorted.map(a => `<option value="${a.empId}">${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${escHtml(a.certStatus)}, ${a.tenure}y)</option>`).join('');
+  const sorted = [...state.associates].sort((a, b) => {
+    const aOk = (a.workflowCategory === state.targetWorkflow && a.certStatus.toLowerCase() === 'certified' && a.status === 'Active' && !a.unplannedLeave) ? 0 : 1;
+    const bOk = (b.workflowCategory === state.targetWorkflow && b.certStatus.toLowerCase() === 'certified' && b.status === 'Active' && !b.unplannedLeave) ? 0 : 1;
+    if (aOk !== bOk) return aOk - bOk;
+    const aRem = Math.max(0, getProratedCapacity(a) - (loadMap[a.empId] || 0));
+    const bRem = Math.max(0, getProratedCapacity(b) - (loadMap[b.empId] || 0));
+    return bRem - aRem || a.name.localeCompare(b.name);
+  });
+  document.getElementById('ovrNewAssoc').innerHTML = sorted.map(a => {
+    const cap = getProratedCapacity(a), load = Math.round(loadMap[a.empId] || 0), rem = Math.max(0, cap - load);
+    return `<option value="${a.empId}" ${a.empId === c.currentOwnerId ? 'selected' : ''}>${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${load}/${cap} cases, ${rem} left)</option>`;
+  }).join('');
   document.getElementById('ovrNotes').value = '';
   document.getElementById('overrideModal').classList.remove('hidden');
 }
@@ -2360,7 +2405,8 @@ function renderWorkbench(el) {
           ${f.dueBucket !== 'ALL' ? `<button onclick="state.workbenchFilter.dueBucket='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium">Due: ${escHtml(f.dueBucket)} &times;</button>` : ''}
         </div>
         <div class="flex items-center gap-2 text-xs">
-          <button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Recommended (${pendingRec})`}</button>
+          ${pendingRec > 0 ? `<button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Pending (${pendingRec})`}</button>` : ''}
+          <button onclick="setView('reassignment')" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Bulk Reassign →</button>
         </div>
       </div>
 
@@ -2374,7 +2420,7 @@ function renderWorkbench(el) {
                 <th class="px-3.5 py-2.5">Priority</th>
                 <th class="px-3.5 py-2.5">Due Risk</th>
                 <th class="px-3.5 py-2.5">Load</th>
-                <th class="px-3.5 py-2.5">Owner / Recommendation</th>
+                <th class="px-3.5 py-2.5">Allocated Owner</th>
                 <th class="px-3.5 py-2.5">Impact</th>
                 <th class="px-3.5 py-2.5 text-right">Actions</th>
               </tr>
@@ -2382,7 +2428,7 @@ function renderWorkbench(el) {
             <tbody class="divide-y divide-slate-100">
               ${rows.map(c => {
                 const ownerCell = c.alreadyAssigned
-                  ? `<div class="font-medium text-slate-900">${escHtml(c.currentOwnerName)}</div><div class="text-[11px] text-slate-500">${escHtml(c.acceptanceStatus)}</div>`
+                  ? `<div class="font-medium text-slate-900">${escHtml(c.currentOwnerName)}</div><div class="text-[11px] text-emerald-700">${escHtml(c.acceptanceStatus)}</div>`
                   : c.recommendedOwnerName
                     ? `<div class="font-medium text-slate-900">${escHtml(c.recommendedOwnerName)}</div><div class="text-[11px] text-slate-500">${escHtml(c.recommendationStatus)}</div>`
                     : `<div class="font-medium text-red-700">${escHtml(c.recommendationStatus)}</div>`;
@@ -2404,8 +2450,7 @@ function renderWorkbench(el) {
                     <td class="px-3.5 py-3">${impactCell}</td>
                     <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
                       ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}')" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium">Approve</button>` : ''}
-                      ${c.alreadyAssigned && c.acceptanceStatus !== 'Accepted' ? `<button onclick="markCaseAccepted('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-medium">Accept</button>` : ''}
-                      <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-medium">Override</button>
+                      <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Reassign</button>
                     </td>
                   </tr>
                 `;
@@ -2596,7 +2641,7 @@ function renderReassignmentView(el) {
   el.innerHTML = `
     <div class="space-y-4">
       <div class="bg-white rounded-xl border border-slate-200/80 p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end text-xs">
-        <div><label class="block font-medium text-slate-600 mb-1">Affected Owner</label><select onchange="state.reassignOwnerId=this.value; state.selectedReassignIds.clear(); renderAll()" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">${ownersWithCases.map(a=>`<option value="${a.empId}" ${a.empId===state.reassignOwnerId?'selected':''}>${escHtml(a.name)}${a.unplannedLeave?' (Unplanned Leave)':''}</option>`).join('')||'<option value="">No assigned owners</option>'}</select></div>
+        <div><label class="block font-medium text-slate-600 mb-1">Affected Owner</label><select onchange="state.reassignOwnerId=this.value; state.selectedReassignIds.clear(); renderAll()" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">${ownersWithCases.map(a=>{ const cnt = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId).length; return `<option value="${a.empId}" ${a.empId===state.reassignOwnerId?'selected':''}>${escHtml(a.name)} (${cnt} cases)${a.unplannedLeave?' — Unplanned Leave':''}</option>`; }).join('')||'<option value="">No assigned owners</option>'}</select></div>
         <div><label class="block font-medium text-slate-600 mb-1">Reassignment Reason</label><select onchange="state.reassignTrigger=this.value" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">${['Unplanned Leave','Shift Change','Capacity Reduction','Extended Non-Acceptance','Technical Access Issue','Priority Escalation'].map(t=>`<option value="${t}" ${state.reassignTrigger===t?'selected':''}>${t}</option>`).join('')}</select></div>
         <div class="flex justify-end"><button onclick="executeReassignment(Array.from(state.selectedReassignIds).length ? Array.from(state.selectedReassignIds) : [${enriched.map(c=>`'${c.caseId}'`).join(',')}])" class="w-full md:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Reassign ${state.selectedReassignIds.size?`Selected (${state.selectedReassignIds.size})`:`All (${enriched.length})`}</button></div>
       </div>
