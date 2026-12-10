@@ -199,6 +199,14 @@
           </div>
           <button onclick="downloadBlankMasterTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-medium shrink-0 transition">Download .xlsx</button>
         </div>
+
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 flex items-center justify-between gap-4">
+          <div class="min-w-0">
+            <div class="text-sm font-semibold text-slate-900">Master Tracker Template</div>
+            <div class="text-xs text-slate-500 mt-0.5">Day-1 Assignment Master (<code class="text-slate-700">Master_Tracker</code>) ready for upload & round-trip updates.</div>
+          </div>
+          <button onclick="downloadBlankMasterTrackerTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-medium shrink-0 transition">Download .xlsx</button>
+        </div>
       </div>
     </section>
   </main>
@@ -220,6 +228,14 @@ function showToast(msg) {
   el.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+function downloadBlankMasterTrackerTemplate() {
+  const wb = XLSX.utils.book_new();
+  const headers = ['Case ID', 'Owner ID', 'Assigned Owner', 'Workflow', 'Acceptance Status', 'Priority', 'Study ID', 'Product', 'Assigned At', 'Accepted At'];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers]), 'Master_Tracker');
+  XLSX.writeFile(wb, 'Master_Tracker_Template.xlsx');
+  showToast('Downloaded Master_Tracker_Template.xlsx');
 }
 
 function offsetDate(days) {

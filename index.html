@@ -110,7 +110,7 @@
             </div>
             <div class="flex items-center gap-1.5 min-w-0 max-w-[240px]">
               <span id="dotTracker" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
-              <span id="lblTracker" class="truncate text-slate-500">Master Tracker: Optional</span>
+              <span id="lblTracker" class="truncate text-slate-500">Master Tracker: Required</span>
             </div>
             <button onclick="openUploadModal()" class="text-slate-700 hover:text-slate-900 font-medium hover:underline">Manage</button>
             <button id="btnDownloadTracker" onclick="exportMasterTrackerWorkbook()" class="hidden text-blue-700 hover:text-blue-900 font-medium hover:underline">Download Master Tracker (.xlsx)</button>
@@ -218,7 +218,7 @@
                class="border border-dashed border-slate-300 rounded-xl p-4 hover:border-slate-500 hover:bg-slate-50/70 transition cursor-pointer flex flex-col justify-between min-h-[135px]">
             <input id="modalFileTracker" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'tracker'); this.value='';" />
             <div>
-              <div class="text-xs font-semibold text-slate-900">3. Master Tracker <span class="text-[10px] font-normal text-slate-400">(Optional)</span></div>
+              <div class="text-xs font-semibold text-slate-900">3. Master Tracker</div>
               <p class="text-[11px] text-slate-500 mt-1">Reconciles prior assignments to prevent duplicate allocation across runs.</p>
             </div>
             <div id="modalTrackerStatus" class="mt-3 text-[11px] font-medium text-slate-500">Click or drop .xlsx / .csv file</div>
@@ -578,6 +578,7 @@ const state = {
 
 function hasMaster() { return state.associates.length > 0; }
 function hasWorklist() { return state.rawCases.length > 0; }
+function hasTracker() { return !!state.trackerFileName; }
 function getStdMinutes() { return parseInt(document.getElementById('ctrlStdMinutes')?.value || '450', 10); }
 function getMinTenureP1() { return parseFloat(document.getElementById('ctrlMinTenure')?.value || '2.0'); }
 function getActiveTeamLead() { return document.getElementById('ctrlTeamLead')?.value || 'Team Lead'; }
@@ -703,8 +704,7 @@ const NAV_GROUPS = [
   {
     group: 'Workspaces',
     items: [
-      { id: 'dashboard', label: 'Overview & Allocation', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-      { id: 'capacity', label: 'People & Capacity', icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+      { id: 'dashboard', label: 'Allocation & Capacity', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
       { id: 'governance', label: 'Governance & Audit', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' }
     ]
   }
@@ -715,9 +715,9 @@ const VIEW_TO_PAGE = {
   workbench: { page: 'dashboard', section: 'sec-workbench' },
   dedicated: { page: 'dashboard', section: 'sec-workbench' },
   prioritization: { page: 'dashboard', section: 'sec-workbench' },
-  capacity: { page: 'capacity', section: null },
-  summary: { page: 'capacity', section: 'sec-summary' },
-  reassignment: { page: 'capacity', section: 'sec-reassignment' },
+  capacity: { page: 'dashboard', section: 'sec-capacity' },
+  summary: { page: 'dashboard', section: 'sec-summary' },
+  reassignment: { page: 'dashboard', section: 'sec-reassignment' },
   governance: { page: 'governance', section: null },
   exceptions: { page: 'governance', section: 'sec-exceptions' },
   detail: { page: 'governance', section: 'sec-detail' },
@@ -725,8 +725,7 @@ const VIEW_TO_PAGE = {
 };
 
 const VIEW_TITLES = {
-  dashboard: 'Overview & Allocation',
-  capacity: 'People & Capacity',
+  dashboard: 'Allocation & Capacity',
   governance: 'Governance & Audit'
 };
 
@@ -756,7 +755,7 @@ function handleFileUpload(file, mode) {
         (mode === 'tracker' ? sheetNames[0] : null);
       if (trackerName && mode === 'tracker') {
         const count = parseMasterTrackerSheet(wb.Sheets[trackerName], file.name);
-        if (count > 0) { parsedTracker = true; notes.push(`Master Tracker: ${count} tracked assignments from "${trackerName}"`); }
+        if (count >= 0) { parsedTracker = true; notes.push(`Master Tracker: ${count} tracked assignment${count===1?'':'s'} from "${trackerName}"`); }
       }
 
       if (mode !== 'tracker') {
@@ -819,7 +818,7 @@ function handleFileUpload(file, mode) {
       updateSourceIndicators();
       logAudit({ action: 'EXCEL_UPLOADED', caseId: '-', sourceLineage: `${file.name} (${sheetNames.length} sheets)`, reason: notes.join(' | ') });
 
-      if (hasMaster() && hasWorklist()) {
+      if (hasMaster() && hasWorklist() && hasTracker()) {
         state.activeView = 'dashboard';
         closeUploadModal();
         runAssignmentEngine();
@@ -985,7 +984,7 @@ function parseVolumeSheet(sheet) {
 
 function parseMasterTrackerSheet(sheet, fileName) {
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-  if (rows.length < 2) return 0;
+  if (!rows.length || !rows[0].length) return -1;
   const hdr = rows[0].map(h => cleanStr(h).toLowerCase());
   const findCol = (names, fallback) => {
     for (const n of names) {
@@ -1030,7 +1029,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
     };
     count++;
   }
-  if (count > 0) state.trackerFileName = fileName;
+  state.trackerFileName = fileName;
   return count;
 }
 
@@ -2303,14 +2302,22 @@ function getPodAssociates() {
   return state.podLeadFilter === 'ALL' ? state.associates : state.associates.filter(a => a.teamLead === state.podLeadFilter);
 }
 
+function downloadBlankMasterTrackerTemplate() {
+  const wb = XLSX.utils.book_new();
+  const headers = ['Case ID', 'Owner ID', 'Assigned Owner', 'Workflow', 'Acceptance Status', 'Priority', 'Study ID', 'Product', 'Assigned At', 'Accepted At'];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers]), 'Master_Tracker');
+  XLSX.writeFile(wb, 'Master_Tracker_Template.xlsx');
+  showToast('Downloaded Master_Tracker_Template.xlsx', 'emerald');
+}
+
 function renderOnboarding(el) {
-  const mDone = hasMaster(), wDone = hasWorklist(), tDone = !!state.trackerFileName;
+  const mDone = hasMaster(), wDone = hasWorklist(), tDone = hasTracker();
   const tCount = Object.keys(state.masterTracker || {}).length;
   el.innerHTML = `
     <div class="max-w-4xl mx-auto py-8 sm:py-12 space-y-6">
       <div class="space-y-1.5">
-        <h2 class="text-xl font-semibold text-slate-900 tracking-tight">Upload your Excel workbooks to begin</h2>
-        <p class="text-sm text-slate-500">Upload your Resource Master and ARGUS Worklist (plus an optional Master Tracker to reconcile prior assignments). Once both required files are loaded, cases auto-allocate and open in Overview.</p>
+        <h2 class="text-xl font-semibold text-slate-900 tracking-tight">Upload all 3 Excel workbooks to begin</h2>
+        <p class="text-sm text-slate-500">Upload your Resource Master, ARGUS Worklist, and Master Tracker below. Once all 3 files are loaded, cases reconcile, auto-allocate, and open in Allocation & Capacity.</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div id="dropOnboardMaster" ondragover="handleDragOver(event,'dropOnboardMaster')" ondragleave="handleDragLeave(event,'dropOnboardMaster')" ondrop="handleDrop(event,'master')"
@@ -2346,18 +2353,19 @@ function renderOnboarding(el) {
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
               <div class="text-sm font-semibold text-slate-900">3. Master Tracker</div>
-              ${tDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-400 text-[10px] font-medium">Optional</span>'}
+              ${tDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">Required</span>'}
             </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Drop an existing Assignment Master / Tracker workbook to prevent duplicate assignment of previously allocated cases.</p>
+            <p class="text-xs text-slate-500 leading-relaxed">Drop your <code class="bg-slate-100 px-1 rounded text-slate-700">Master_Tracker*.xlsx</code> (or blank Day-1 template below) to reconcile prior assignments.</p>
           </div>
-          <div class="pt-4 text-xs font-medium ${tDone ? 'text-emerald-700' : 'text-slate-600'}">${tDone ? `✓ ${escHtml(state.trackerFileName)} (${tCount} tracked)` : 'Select or drop .xlsx / .csv →'}</div>
+          <div class="pt-4 text-xs font-medium ${tDone ? 'text-emerald-700' : 'text-slate-900'}">${tDone ? `✓ ${escHtml(state.trackerFileName)} (${tCount} tracked)` : 'Select or drop .xlsx / .csv →'}</div>
         </div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-        <span>Need sample files or the standalone offline HTML?</span>
+        <span>Need sample files or a Day-1 Master Tracker template?</span>
         <div class="flex flex-wrap items-center gap-2">
           <a href="./downloads/" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Open Downloads Page</a>
-          <button onclick="downloadBlankWorklistTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Blank Template (.xlsx)</button>
+          <button onclick="downloadBlankMasterTrackerTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Blank Master Tracker (.xlsx)</button>
+          <button onclick="downloadBlankWorklistTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Blank Worklist (.xlsx)</button>
         </div>
       </div>
     </div>
@@ -3195,26 +3203,28 @@ function updateSourceIndicators() {
   const mt = document.getElementById('modalTrackerStatus');
   const trackerCount = Object.keys(state.masterTracker || {}).length;
   if (dt && lt) {
-    if (state.trackerFileName) {
+    if (hasTracker()) {
       dt.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'; lt.textContent = `${state.trackerFileName} (${trackerCount})`; lt.className = 'truncate text-slate-800 font-medium';
       if (mt) { mt.textContent = `Loaded: ${state.trackerFileName} (${trackerCount} tracked)`; mt.className = 'mt-3 text-[11px] font-medium text-emerald-700'; }
-    } else if (trackerCount > 0) {
-      dt.className = 'w-2 h-2 rounded-full bg-blue-500 shrink-0'; lt.textContent = `Master Tracker: ${trackerCount} live`; lt.className = 'truncate text-slate-700 font-medium';
-      if (mt) { mt.textContent = `${trackerCount} live tracked (upload .xlsx to merge)`; mt.className = 'mt-3 text-[11px] font-medium text-slate-600'; }
     } else {
-      dt.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0'; lt.textContent = 'Master Tracker: Optional'; lt.className = 'truncate text-slate-500';
+      dt.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0'; lt.textContent = 'Master Tracker: Required'; lt.className = 'truncate text-slate-500';
       if (mt) { mt.textContent = 'Click or drop .xlsx / .csv file'; mt.className = 'mt-3 text-[11px] font-medium text-slate-500'; }
     }
   }
-  const hasAny = hasMaster() || hasWorklist();
+  const hasAny = hasMaster() || hasWorklist() || hasTracker();
   document.getElementById('btnDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
-  document.getElementById('btnRunEngine').disabled = !hasAny;
+  document.getElementById('btnRunEngine').disabled = !(hasMaster() && hasWorklist() && hasTracker());
   document.getElementById('btnSidebarExport')?.classList.toggle('hidden', !hasAny);
   document.getElementById('runIdBadge').textContent = state.runId || 'No run';
   const pb = document.getElementById('partialUploadBanner');
-  if (hasMaster() && !hasWorklist()) { pb.classList.remove('hidden'); document.getElementById('partialUploadMsg').textContent = `Resource Master loaded (${state.associates.length} associates). Upload your ARGUS Worklist to run allocations.`; }
-  else if (!hasMaster() && hasWorklist()) { pb.classList.remove('hidden'); document.getElementById('partialUploadMsg').textContent = `ARGUS Worklist loaded (${state.rawCases.length} cases). Upload your Resource Master Excel to match associates.`; }
-  else pb.classList.add('hidden');
+  const missing = [];
+  if (!hasMaster()) missing.push('Resource Master');
+  if (!hasWorklist()) missing.push('ARGUS Worklist');
+  if (!hasTracker()) missing.push('Master Tracker');
+  if (hasAny && missing.length) {
+    pb.classList.remove('hidden');
+    document.getElementById('partialUploadMsg').textContent = `Still required before allocation: ${missing.join(', ')}.`;
+  } else pb.classList.add('hidden');
 }
 
 function renderSidebar() {
@@ -3252,9 +3262,10 @@ function renderOverviewPage(main) {
     <div class="space-y-6">
       <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
         <button onclick="scrollToSection('sec-analytics')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Analytics & KPIs</button>
-        ${hasWorklist() ? `
-          <button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>
-        ` : ''}
+        ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
+        <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
+        <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
+        ${hasWorklist() ? `<button onclick="scrollToSection('sec-reassignment')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Reassignment Workbench</button>` : ''}
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
@@ -3264,25 +3275,10 @@ function renderOverviewPage(main) {
           <div id="slotWorkbench"></div>
         </section>
       ` : ''}
-    </div>
-  `;
-  renderDashboard(document.getElementById('slotDashboard'));
-  if (hasWorklist()) {
-    renderWorkbench(document.getElementById('slotWorkbench'));
-  }
-}
-
-function renderPeoplePage(main) {
-  if (!hasMaster()) { renderOnboarding(main); return; }
-  main.innerHTML = `
-    <div class="space-y-6">
-      <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
-        <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Resource Capacity & Workload (${state.associates.length})</button>
-        <button onclick="scrollToSection('sec-summary')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
-        ${hasWorklist() ? `<button onclick="scrollToSection('sec-reassignment')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Reassignment Workbench</button>` : ''}
-      </div>
-
-      <section id="sec-capacity" class="scroll-mt-16"><div id="slotCapacity"></div></section>
+      <section id="sec-capacity" class="scroll-mt-16 space-y-3">
+        ${sectionHeaderHtml('Resource Capacity & Associate Workload', 'Availability, certifications, and DE / QC / Intake case counts per associate')}
+        <div id="slotCapacity"></div>
+      </section>
       <section id="sec-summary" class="scroll-mt-16 space-y-3">
         ${sectionHeaderHtml('Case Release (Data Entry → QC)', 'Release completed Data Entry cases directly into the QC queue')}
         <div id="slotSummary"></div>
@@ -3295,6 +3291,8 @@ function renderPeoplePage(main) {
       ` : ''}
     </div>
   `;
+  renderDashboard(document.getElementById('slotDashboard'));
+  if (hasWorklist()) renderWorkbench(document.getElementById('slotWorkbench'));
   renderCapacityView(document.getElementById('slotCapacity'));
   renderAssociateSummary(document.getElementById('slotSummary'));
   if (hasWorklist()) renderReassignmentView(document.getElementById('slotReassignment'));
@@ -3334,13 +3332,12 @@ function renderAll() {
   updateSourceIndicators();
   renderSidebar();
   const main = document.getElementById('mainContent');
-  if (!hasMaster() || !hasWorklist()) { document.getElementById('pageTitle').textContent = 'Import Workbooks'; renderOnboarding(main); return; }
+  if (!hasMaster() || !hasWorklist() || !hasTracker()) { document.getElementById('pageTitle').textContent = 'Import Workbooks'; renderOnboarding(main); return; }
   const page = (VIEW_TO_PAGE[state.activeView] || { page: 'dashboard' }).page;
   state.activeView = page;
   document.getElementById('pageTitle').textContent = VIEW_TITLES[page] || 'Smart Case Allocation';
   switch (page) {
     case 'dashboard': renderOverviewPage(main); break;
-    case 'capacity': renderPeoplePage(main); break;
     case 'governance': renderGovernancePage(main); break;
   }
 }
@@ -3351,7 +3348,7 @@ function renderAll() {
   populateTeamLeadDropdowns();
   updateMetaTargetUI();
   updateSourceIndicators();
-  if (restored && hasMaster() && hasWorklist()) {
+  if (restored && hasMaster() && hasWorklist() && hasTracker()) {
     runAssignmentEngine();
     showToast('Restored saved workbooks & session', 'emerald');
   } else {
