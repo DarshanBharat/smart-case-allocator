@@ -2652,7 +2652,6 @@ function renderWorkbench(el) {
                 <th class="px-3.5 py-2.5">Case & Study</th>
                 <th class="px-3.5 py-2.5">Priority & Triggers</th>
                 <th class="px-3.5 py-2.5">Due (Reg / KPI)</th>
-                <th class="px-3.5 py-2.5">Load</th>
                 <th class="px-3.5 py-2.5">Allocated Owner</th>
                 <th class="px-3.5 py-2.5">Impact</th>
                 <th class="px-3.5 py-2.5 text-right">Actions</th>
@@ -2686,7 +2685,6 @@ function renderWorkbench(el) {
                     </td>
                     <td class="px-3.5 py-3">${priorityBadge(c.priority, c.tieBreakRank)}<div class="text-[11px] text-slate-400 mt-1 max-w-[180px] truncate" title="${escHtml(c.triggers.join(' | '))}">${escHtml(c.triggers[0])}</div></td>
                     <td class="px-3.5 py-3">${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div></td>
-                    <td class="px-3.5 py-3 tabular-nums text-slate-700 font-medium">${fmtCases(c.weight)}</td>
                     <td class="px-3.5 py-3">${ownerCell}</td>
                     <td class="px-3.5 py-3">${impactCell}</td>
                     <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
@@ -2696,7 +2694,7 @@ function renderWorkbench(el) {
                   </tr>
                 `;
               }).join('')}
-              ${!rows.length ? `<tr><td colspan="8" class="px-4 py-10 text-center text-slate-400">No cases match these filters.</td></tr>` : ''}
+              ${!rows.length ? `<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No cases match these filters.</td></tr>` : ''}
             </tbody>
           </table>
         </div>
