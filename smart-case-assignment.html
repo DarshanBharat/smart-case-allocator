@@ -540,7 +540,8 @@ function normalizeStatus(s) {
 // ----------------------------------------------------------------------------
 const state = {
   activeView: 'dashboard',
-  targetWorkflow: 'Data Entry',
+  targetWorkflow: 'ALL',
+  workloadWfFilter: 'ALL',
   podLeadFilter: 'ALL',
   selectedCaseId: null,
   drawerCaseId: null,
@@ -575,7 +576,7 @@ const state = {
   reassignOwnerId: '',
   reassignTrigger: 'Unplanned Leave',
   lastNotificationPreview: null,
-  workbenchFilter: { priority: 'ALL', status: 'ALL', dueBucket: 'ALL', search: '', showExcluded: false },
+  workbenchFilter: { workflow: 'ALL', workflowState: 'ALL', priority: 'ALL', status: 'ALL', dueBucket: 'ALL', search: '', showExcluded: false },
   dedFilter: {
     search: '', reportType: 'ALL', clinicalClass: 'ALL', workflowState: 'ALL',
     priority: 'ALL', seriousness: 'ALL', causality: 'ALL', tag: 'ALL', owner: 'ALL',
@@ -1245,7 +1246,7 @@ function computeActiveWorkloadMap(workflowFilter = null) {
   for (const c of state.rawCases) {
     const mt = state.masterTracker[c.caseId];
     if (!mt || !mt.ownerId) continue;
-    if (workflowFilter && mt.workflow !== workflowFilter) continue;
+    if (workflowFilter && workflowFilter !== 'ALL' && mt.workflow !== workflowFilter) continue;
     map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + computeCaseWeight(c)).toFixed(2));
   }
   return map;
@@ -1264,7 +1265,6 @@ function computeProposedWorkloadMap() {
 function runAssignmentEngine() {
   if (!hasMaster() && !hasWorklist()) { renderAll(); return; }
   const now = new Date();
-  const targetWorkflow = state.targetWorkflow;
   const trigger = document.getElementById('ctrlRunTrigger')?.value || '08:40 Worklist (Full)';
   state.runId = `RUN-${now.toISOString().slice(0,10).replace(/-/g,'')}-${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
   state.runTimestamp = now.toISOString();
@@ -1293,19 +1293,22 @@ function runAssignmentEngine() {
     }
   });
 
-  const simulatedLoad = computeActiveWorkloadMap(targetWorkflow);
+  const simulatedLoad = computeActiveWorkloadMap();
 
   for (const raw of state.rawCases) {
-    const fRes = evaluateStep2Filters(raw, targetWorkflow);
-    if (!fRes.inScope) { excluded.push({ ...raw, filterChecks: fRes.checks, exclusionReason: fRes.firstExclusionReason }); continue; }
+    const deRes = evaluateStep2Filters(raw, 'Data Entry');
+    const qcRes = deRes.inScope ? null : evaluateStep2Filters(raw, 'QC');
+    const caseWf = deRes.inScope ? 'Data Entry' : (qcRes && qcRes.inScope ? 'QC' : null);
+    const fRes = deRes.inScope ? deRes : qcRes;
+    if (!caseWf) { excluded.push({ ...raw, filterChecks: deRes.checks, exclusionReason: deRes.firstExclusionReason }); continue; }
 
     const weight = computeCaseWeight(raw);
     const pRes = evaluatePriority(raw);
     const mt = state.masterTracker[raw.caseId];
-    const isDup = mt && mt.workflow === targetWorkflow;
+    const isDup = mt && mt.workflow === caseWf;
 
     const evalCase = {
-      ...raw, weight, filterChecks: fRes.checks, ...pRes,
+      ...raw, workflowCategory: caseWf, weight, filterChecks: fRes.checks, ...pRes,
       alreadyAssigned: !!isDup,
       currentOwnerId: isDup ? mt.ownerId : '', currentOwnerName: isDup ? mt.ownerName : '',
       acceptanceStatus: isDup ? (mt.acceptanceStatus || 'Accepted') : 'Unassigned',
@@ -1339,7 +1342,7 @@ function runAssignmentEngine() {
 
   for (const c of inScopeList) {
     const dedicatedAssocId = c.dedicatedRule ? c.dedicatedRule.associateId : null;
-    const matrix = state.associates.map(a => evaluateEligibilityForCase(c, a, targetWorkflow, simulatedLoad, dedicatedAssocId));
+    const matrix = state.associates.map(a => evaluateEligibilityForCase(c, a, c.workflowCategory, simulatedLoad, dedicatedAssocId));
     c.eligibilityMatrix = matrix;
 
     if (c.alreadyAssigned) continue;
@@ -1354,7 +1357,7 @@ function runAssignmentEngine() {
         id: `EXC-NOELIG-${c.caseId}`, type: capFull ? 'Capacity Exceeded' : 'No Eligible Associate', severity: 'Critical', caseId: c.caseId,
         systemAction: capFull ? 'Blocked above capacity.' : 'Held; constraints unmet.',
         leadAction: capFull ? 'Adjust shift capacity or reassign.' : 'Review eligibility or reassign.',
-        detail: !hasMaster() ? 'Upload Resource Master Excel.' : (capFull ? `All approved associates at capacity for ${fmtCases(c.weight)}.` : `0 associates met all 7 hard constraints.`)
+        detail: !hasMaster() ? 'Upload Resource Master Excel.' : (capFull ? `All approved ${c.workflowCategory} associates at capacity for ${fmtCases(c.weight)}.` : `0 associates met all 7 hard constraints.`)
       });
       continue;
     }
@@ -1379,7 +1382,7 @@ function runAssignmentEngine() {
     state.masterTracker[c.caseId] = {
       ownerId: w.associate.empId,
       ownerName: w.associate.name,
-      workflow: targetWorkflow,
+      workflow: c.workflowCategory,
       assignedAt: runTs,
       accepted: false,
       acceptanceStatus: allocLabel,
@@ -1390,7 +1393,7 @@ function runAssignmentEngine() {
       rawRef.assignedOwnerId = w.associate.empId;
       rawRef.acceptanceStatus = allocLabel;
       rawRef.history = rawRef.history || [];
-      rawRef.history.push({ ts: runTs, event: allocLabel, owner: w.associate.name, by: 'Auto-Allocator', note: `Run ${state.runId}` });
+      rawRef.history.push({ ts: runTs, event: allocLabel, owner: w.associate.name, by: 'Auto-Allocator', note: `Run ${state.runId} (${c.workflowCategory})` });
     }
     autoAllocatedCount++;
   }
@@ -1401,9 +1404,9 @@ function runAssignmentEngine() {
   if (!state.selectedCaseId && inScopeList.length) state.selectedCaseId = inScopeList[0].caseId;
 
   if (autoAllocatedCount > 0) {
-    logAudit({ action: 'AUTO_ALLOCATED', caseId: `${autoAllocatedCount} cases`, sourceLineage: `${state.worklistFileName || 'None'} | ${trigger}`, reason: `Auto-allocated ${autoAllocatedCount} ${targetWorkflow} cases across eligible associates` });
+    logAudit({ action: 'AUTO_ALLOCATED', caseId: `${autoAllocatedCount} cases`, sourceLineage: `${state.worklistFileName || 'None'} | ${trigger}`, reason: `Auto-allocated ${autoAllocatedCount} cases (DE & QC) across eligible associates` });
   }
-  logAudit({ action: 'RUN_EXECUTED', caseId: `${inScopeList.length} in-scope`, sourceLineage: `${state.worklistFileName || 'None'} | ${trigger}`, reason: `Workflow: ${targetWorkflow} • Auto-Allocated: ${autoAllocatedCount} • Held: ${inScopeList.filter(x => !x.alreadyAssigned).length}` });
+  logAudit({ action: 'RUN_EXECUTED', caseId: `${inScopeList.length} in-scope`, sourceLineage: `${state.worklistFileName || 'None'} | ${trigger}`, reason: `Workflow: All (DE + QC) • Auto-Allocated: ${autoAllocatedCount} • Held: ${inScopeList.filter(x => !x.alreadyAssigned).length}` });
   saveSession();
   renderAll();
 }
@@ -1605,7 +1608,7 @@ function approveCase(caseId, silent = false) {
   const c = state.evaluatedCases.find(x => x.caseId === caseId);
   if (!c || !c.recommendedOwnerId) return;
   const ts = new Date().toISOString();
-  state.masterTracker[caseId] = { ownerId: c.recommendedOwnerId, ownerName: c.recommendedOwnerName, workflow: state.targetWorkflow, assignedAt: ts, accepted: false, acceptanceStatus: 'Awaiting Accept', acceptedAt: null };
+  state.masterTracker[caseId] = { ownerId: c.recommendedOwnerId, ownerName: c.recommendedOwnerName, workflow: c.workflowCategory || 'Data Entry', assignedAt: ts, accepted: false, acceptanceStatus: 'Awaiting Accept', acceptedAt: null };
   const raw = state.rawCases.find(x => x.caseId === caseId);
   if (raw) {
     raw.assignedOwnerId = c.recommendedOwnerId; raw.acceptanceStatus = 'Awaiting Accept';
@@ -1643,13 +1646,14 @@ function markCaseAccepted(caseId) {
 function openOverrideModal(caseId) {
   const c = state.evaluatedCases.find(x => x.caseId === caseId); if (!c) return;
   state.overrideTargetCaseId = caseId;
-  const loadMap = computeActiveWorkloadMap(state.targetWorkflow);
-  document.getElementById('ovrSub').textContent = `${c.caseId} • ${c.studyId || 'No Study'} • ${c.product}`;
+  const caseWf = c.workflowCategory || state.masterTracker[caseId]?.workflow || 'Data Entry';
+  const loadMap = computeActiveWorkloadMap();
+  document.getElementById('ovrSub').textContent = `${c.caseId} • ${caseWf} • ${c.studyId || 'No Study'} • ${c.product}`;
   document.getElementById('ovrOldOwner').textContent = c.currentOwnerName || c.recommendedOwnerName || 'Unassigned / Held';
   document.getElementById('ovrCaseMeta').textContent = `${c.priority} (#${c.tieBreakRank}) • ${fmtCases(c.weight)}`;
   const sorted = [...state.associates].sort((a, b) => {
-    const aOk = (a.workflowCategory === state.targetWorkflow && a.certStatus.toLowerCase() === 'certified' && a.status === 'Active' && !a.unplannedLeave) ? 0 : 1;
-    const bOk = (b.workflowCategory === state.targetWorkflow && b.certStatus.toLowerCase() === 'certified' && b.status === 'Active' && !b.unplannedLeave) ? 0 : 1;
+    const aOk = (a.workflowCategory === caseWf && a.certStatus.toLowerCase() === 'certified' && a.status === 'Active' && !a.unplannedLeave) ? 0 : 1;
+    const bOk = (b.workflowCategory === caseWf && b.certStatus.toLowerCase() === 'certified' && b.status === 'Active' && !b.unplannedLeave) ? 0 : 1;
     if (aOk !== bOk) return aOk - bOk;
     const aRem = Math.max(0, getProratedCapacity(a) - (loadMap[a.empId] || 0));
     const bRem = Math.max(0, getProratedCapacity(b) - (loadMap[b.empId] || 0));
@@ -1667,8 +1671,9 @@ function confirmOverride() {
   const caseId = state.overrideTargetCaseId, newAssocId = document.getElementById('ovrNewAssoc').value, reasonCode = document.getElementById('ovrReasonCode').value, notes = document.getElementById('ovrNotes').value.trim();
   const c = state.evaluatedCases.find(x => x.caseId === caseId), newAssoc = state.associates.find(a => a.empId === newAssocId);
   if (!c || !newAssoc) return;
+  const caseWf = c.workflowCategory || state.masterTracker[caseId]?.workflow || 'Data Entry';
   const oldOwner = c.recommendedOwnerName || c.currentOwnerName || 'Unassigned', ts = new Date().toISOString();
-  state.masterTracker[caseId] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: state.targetWorkflow, assignedAt: ts, accepted: false, acceptanceStatus: 'Assigned (Override)', acceptedAt: null };
+  state.masterTracker[caseId] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Assigned (Override)', acceptedAt: null };
   const raw = state.rawCases.find(x => x.caseId === caseId);
   if (raw) { raw.assignedOwnerId = newAssoc.empId; raw.acceptanceStatus = 'Assigned (Override)'; raw.history = raw.history || []; raw.history.push({ ts, event: 'Manual Override', owner: newAssoc.name, by: getActiveTeamLead(), note: `${reasonCode}${notes?' — '+notes:''}` }); }
   logAudit({ action: 'OVERRIDDEN', caseId, recommended: c.recommendedOwnerName || 'None', oldOwner, newOwner: newAssoc.name, reason: `${reasonCode}${notes?' | '+notes:''}`, assignedAt: ts });
@@ -1687,7 +1692,8 @@ function executeDedicatedBulkAssign() {
   const ts = new Date().toISOString();
   list.forEach(c => {
     const prev = state.masterTracker[c.caseId]?.ownerName || 'Unassigned';
-    state.masterTracker[c.caseId] = { ownerId: assoc.empId, ownerName: assoc.name, workflow: state.targetWorkflow, assignedAt: ts, accepted: false, acceptanceStatus: 'Assigned (Dedicated)', acceptedAt: null };
+    const caseWf = c.workflowCategory || state.masterTracker[c.caseId]?.workflow || 'Data Entry';
+    state.masterTracker[c.caseId] = { ownerId: assoc.empId, ownerName: assoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Assigned (Dedicated)', acceptedAt: null };
     const raw = state.rawCases.find(x => x.caseId === c.caseId);
     if (raw) { raw.assignedOwnerId = assoc.empId; raw.tag = tag; raw.acceptanceStatus = 'Assigned (Dedicated)'; raw.history = raw.history || []; raw.history.push({ ts, event: `Dedicated (${tag})`, owner: assoc.name, by: getActiveTeamLead(), note: `Prev: ${prev}` }); }
     logAudit({ action: 'DEDICATED_ASSIGN', caseId: c.caseId, oldOwner: prev, newOwner: assoc.name, reason: `Dedicated: ${tag}`, assignedAt: ts });
@@ -1706,16 +1712,17 @@ function removeDedicatedRule(id) { state.dedicatedRules = state.dedicatedRules.f
 function executeReassignment(caseIds) {
   const fromOwner = state.associates.find(a => a.empId === state.reassignOwnerId);
   if (!fromOwner || !caseIds.length) { showToast('Select at least one case.', 'amber'); return; }
-  const ts = new Date().toISOString(), loadMap = computeActiveWorkloadMap(state.targetWorkflow), moved = [];
+  const ts = new Date().toISOString(), loadMap = computeActiveWorkloadMap(), moved = [];
   for (const cid of caseIds) {
     const raw = state.rawCases.find(x => x.caseId === cid); if (!raw) continue;
     const pRes = evaluatePriority(raw), weight = computeCaseWeight(raw);
+    const caseWf = state.masterTracker[cid]?.workflow || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
     const pool = state.associates.filter(a => a.empId !== fromOwner.empId)
-      .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, state.masterTracker[cid]?.workflow || state.targetWorkflow, loadMap, null))
+      .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
       .filter(m => m.eligible).sort((a, b) => b.remCap - a.remCap);
     if (!pool.length) continue;
     const newAssoc = pool[0].associate;
-    state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: state.masterTracker[cid]?.workflow || state.targetWorkflow, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
+    state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
     raw.assignedOwnerId = newAssoc.empId; raw.acceptanceStatus = 'Reassigned';
     raw.history = raw.history || []; raw.history.push({ ts, event: `Reassigned (${state.reassignTrigger})`, owner: newAssoc.name, by: getActiveTeamLead(), note: `From ${fromOwner.name}` });
     loadMap[fromOwner.empId] = Math.max(0, (loadMap[fromOwner.empId] || 0) - weight);
@@ -2254,26 +2261,27 @@ function renderOnboarding(el) {
 }
 
 function renderDashboard(el) {
-  const wf = state.targetWorkflow;
-  const loadMap = computeActiveWorkloadMap(wf);
   const allLoadMap = computeActiveWorkloadMap();
   const propMap = computeProposedWorkloadMap();
   const podAssocs = getPodAssociates();
   const inScope = state.evaluatedCases;
+  const deCount = inScope.filter(c => c.workflowCategory === 'Data Entry').length;
+  const qcCount = inScope.filter(c => c.workflowCategory === 'QC').length;
   const p1 = inScope.filter(c => c.priority === 'P1').length;
   const p2 = inScope.filter(c => c.priority === 'P2').length;
   const p3 = inScope.filter(c => c.priority === 'P3').length;
   const pendingRec = inScope.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).length;
   const pendingAssocs = new Set(inScope.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).map(c => c.recommendedOwnerId)).size;
 
-  const certPool = podAssocs.filter(a => a.workflowCategory === wf && a.certStatus.toLowerCase() === 'certified' && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
+  const certPool = podAssocs.filter(a => a.certStatus.toLowerCase() === 'certified' && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
   const totalCap = certPool.reduce((s, a) => s + getProratedCapacity(a), 0);
-  const totalLoad = certPool.reduce((s, a) => s + (loadMap[a.empId] || 0), 0);
+  const totalLoad = certPool.reduce((s, a) => s + (allLoadMap[a.empId] || 0), 0);
   const totalProp = certPool.reduce((s, a) => s + (propMap[a.empId] || 0), 0);
   const avgUtil = totalCap > 0 ? ((totalLoad / totalCap) * 100).toFixed(1) : '0.0';
   const projUtil = totalCap > 0 ? (((totalLoad + totalProp) / totalCap) * 100).toFixed(1) : '0.0';
   const overdue = inScope.filter(c => c.dueBucket === 'Overdue').length;
   const slaPct = inScope.length ? (((inScope.length - overdue) / inScope.length) * 100).toFixed(1) : '—';
+  const wlFilter = state.workloadWfFilter || 'ALL';
 
   // Team Lead Pod Rollup
   const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
@@ -2292,7 +2300,7 @@ function renderDashboard(el) {
         <div class="bg-white rounded-xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/60 via-white to-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div class="flex items-center gap-2.5 min-w-0">
             <span class="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0"></span>
-            <div class="text-slate-700"><strong class="text-slate-900">${pendingRec} recommended ${escHtml(wf)} case${pendingRec===1?'':'s'}</strong> matched across <strong class="text-slate-900">${pendingAssocs}</strong> certified associate${pendingAssocs===1?'':'s'} — review in Workbench or approve to commit to Master Tracker.</div>
+            <div class="text-slate-700"><strong class="text-slate-900">${pendingRec} recommended case${pendingRec===1?'':'s'}</strong> matched across <strong class="text-slate-900">${pendingAssocs}</strong> approved associate${pendingAssocs===1?'':'s'} — review in Workbench or approve to commit to Master Tracker.</div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button onclick="setView('workbench')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">Review Workbench</button>
@@ -2303,22 +2311,22 @@ function renderDashboard(el) {
 
       <!-- KPI Row -->
       <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <div onclick="state.workbenchFilter.priority='ALL'; state.workbenchFilter.dueBucket='ALL'; setView('workbench')" title="Active cases in scope for the selected workflow." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
-          <div class="text-[11px] font-medium text-slate-500">In-Scope (${escHtml(wf)})</div>
+        <div onclick="state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; state.workbenchFilter.priority='ALL'; state.workbenchFilter.dueBucket='ALL'; setView('workbench')" title="All active in-scope cases across Data Entry and QC." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
+          <div class="text-[11px] font-medium text-slate-500">In-Scope Cases</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${inScope.length}</div>
-          <div class="text-[11px] text-slate-400 mt-1">${state.rules.weightedMode?'Weighted mode':'1 case / unit'}</div>
+          <div class="text-[11px] text-slate-400 mt-1">${deCount} DE · ${qcCount} QC</div>
         </div>
         <div onclick="state.workbenchFilter.priority='P1'; setView('workbench')" class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
           <div class="text-[11px] font-medium text-slate-500 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-600"></span>P1 Critical</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${p1}</div>
           <div class="text-[11px] text-red-600 mt-1">${overdue} overdue</div>
         </div>
-        <div onclick="setView('capacity')" title="Active, approved associates available for the selected workflow (excludes Long Leave and Unplanned Leave)." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
-          <div class="text-[11px] font-medium text-slate-500">Approved ${escHtml(wf)} Associates</div>
+        <div onclick="setView('capacity')" title="Active, approved associates available across workflows (excludes Long Leave and Unplanned Leave)." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
+          <div class="text-[11px] font-medium text-slate-500">Approved Associates</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${certPool.length}</div>
           <div class="text-[11px] text-slate-400 mt-1">of ${podAssocs.length} ${state.podLeadFilter==='ALL'?'total':'in pod'}</div>
         </div>
-        <div title="Expected pool capacity utilization once approved + proposed recommended cases are combined." class="bg-white rounded-xl border border-slate-200/80 p-4">
+        <div title="Pool capacity utilization across approved associates." class="bg-white rounded-xl border border-slate-200/80 p-4">
           <div class="text-[11px] font-medium text-slate-500">${totalProp > 0 ? 'Projected Utilization' : 'Pool Utilization'}</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${Math.round(Number(totalProp > 0 ? projUtil : avgUtil))}%</div>
           <div class="text-[11px] text-slate-400 mt-1 tabular-nums">${totalProp > 0 ? `${Math.round(totalLoad)} + ${Math.round(totalProp)} prop / ${Math.round(totalCap)} cases` : `${Math.round(totalLoad)} / ${Math.round(totalCap)} cases`}</div>
@@ -2374,9 +2382,16 @@ function renderDashboard(el) {
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="bg-white rounded-xl border border-slate-200/80 p-5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h3 class="text-xs font-semibold text-slate-900">Associate Workload Balance (${state.podLeadFilter!=='ALL'?escHtml(state.podLeadFilter):escHtml(wf)})</h3>
-            <div class="flex items-center gap-3 text-[10.5px] text-slate-500">
-              ${state.podLeadFilter!=='ALL' ? `<button onclick="state.podLeadFilter='ALL'; document.getElementById('ctrlPodFilter').value='ALL'; renderAll()" class="text-slate-700 hover:underline font-medium">Clear pod ×</button>` : ''}
+            <div class="flex items-center gap-2">
+              <h3 class="text-xs font-semibold text-slate-900">Associate Workload Balance${state.podLeadFilter!=='ALL'?` (${escHtml(state.podLeadFilter)})`:''}</h3>
+              ${state.podLeadFilter!=='ALL' ? `<button onclick="state.podLeadFilter='ALL'; document.getElementById('ctrlPodFilter').value='ALL'; renderAll()" class="text-[10.5px] text-slate-600 hover:text-slate-900 hover:underline font-medium">Clear pod ×</button>` : ''}
+            </div>
+            <div class="flex items-center gap-2.5 text-[10.5px] text-slate-500">
+              <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200/80" title="Filter workload chart by workflow">
+                <button onclick="state.workloadWfFilter='ALL'; renderAll()" class="px-2 py-0.5 rounded font-medium transition ${wlFilter==='ALL'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">All</button>
+                <button onclick="state.workloadWfFilter='Data Entry'; renderAll()" class="px-2 py-0.5 rounded font-medium transition ${wlFilter==='Data Entry'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">DE</button>
+                <button onclick="state.workloadWfFilter='QC'; renderAll()" class="px-2 py-0.5 rounded font-medium transition ${wlFilter==='QC'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">QC</button>
+              </div>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-slate-800"></span>Allocated</span>
             </div>
           </div>
@@ -2455,31 +2470,22 @@ function renderDashboard(el) {
   const wfColors = { 'Data Entry Standard': '#0f172a', 'Data Entry STANDARD': '#0f172a', 'Data Entry Bolus': '#475569', 'Case QC STANDARD': '#4f46e5', 'Quality Review': '#4f46e5', 'Data Entry QC': '#6366f1', 'Intake': '#0d9488' };
   renderD3SimpleBar('d3WorkflowChart', Object.entries(wfMap).map(([label, value]) => ({ label, value, color: wfColors[label] || '#334155' })), {
     onClick: d => {
-      const lbl = d.label.toLowerCase();
-      const targetWf = (lbl.includes('qc') || lbl.includes('quality')) ? 'QC' : 'Data Entry';
+      state.workbenchFilter.workflow = 'ALL';
       state.workbenchFilter.workflowState = d.label;
       state.workbenchFilter.priority = 'ALL';
       state.workbenchFilter.dueBucket = 'ALL';
-      if (state.targetWorkflow !== targetWf) {
-        state.targetWorkflow = targetWf;
-        runAssignmentEngine();
-      } else {
-        renderAll();
-      }
+      renderAll();
       setTimeout(() => scrollToSection('sec-workbench'), 40);
     }
   });
 
-  // When a specific pod is selected, show ALL approved associates in that pod across workflows so it always matches the Team Lead Pod Summary table
-  const wlPool = state.podLeadFilter !== 'ALL'
-    ? podAssocs.filter(a => a.certStatus.toLowerCase() === 'certified' && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave)
-    : certPool;
-  const wlLoadSource = state.podLeadFilter !== 'ALL' ? allLoadMap : loadMap;
+  // Associate Workload Balance: show ALL approved associates by default (respecting pod filter & optional All | DE | QC toggle)
+  const wlPool = certPool.filter(a => wlFilter === 'ALL' || a.workflowCategory === wlFilter);
   const wlItems = wlPool.map(a => {
-    const cap = getProratedCapacity(a), load = wlLoadSource[a.empId] || 0, proposed = propMap[a.empId] || 0;
+    const cap = getProratedCapacity(a), load = allLoadMap[a.empId] || 0, proposed = propMap[a.empId] || 0;
     const shortName = a.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ').slice(0, 2).join(' ');
     return {
-      name: state.podLeadFilter !== 'ALL' ? `${shortName} (${a.workflowCategory === 'Data Entry' ? 'DE' : a.workflowCategory})` : shortName,
+      name: wlFilter === 'ALL' ? `${shortName} (${a.workflowCategory === 'Data Entry' ? 'DE' : a.workflowCategory})` : shortName,
       fullName: `${a.name} (${a.workflowCategory})`, load, proposed, cap,
       util: cap > 0 ? (load / cap) * 100 : 0,
       projUtil: cap > 0 ? ((load + proposed) / cap) * 100 : 0
@@ -2491,7 +2497,9 @@ function renderDashboard(el) {
 function renderWorkbench(el) {
   if (!hasWorklist()) { renderNeedsWorklistCard(el, 'Assignment Workbench'); return; }
   const f = state.workbenchFilter;
+  const wfSel = f.workflow || 'ALL';
   const rows = state.evaluatedCases.filter(c => {
+    if (wfSel !== 'ALL' && c.workflowCategory !== wfSel) return false;
     if (f.priority !== 'ALL' && c.priority !== f.priority) return false;
     if (f.dueBucket !== 'ALL' && c.dueBucket !== f.dueBucket) return false;
     if (f.workflowState && f.workflowState !== 'ALL' && (c.workflowState || '').replace(/_/g, ' ').toLowerCase() !== f.workflowState.toLowerCase()) return false;
@@ -2507,9 +2515,10 @@ function renderWorkbench(el) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Switch between Data Entry and QC allocation pass">
-            <button onclick="state.workbenchFilter.workflowState='ALL'; setWorkflowMode('Data Entry')" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.targetWorkflow==='Data Entry'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">Data Entry</button>
-            <button onclick="state.workbenchFilter.workflowState='ALL'; setWorkflowMode('QC')" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.targetWorkflow==='QC'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">QC</button>
+          <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Filter Assignment Workbench by workflow">
+            <button onclick="state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${wfSel==='ALL'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">All</button>
+            <button onclick="state.workbenchFilter.workflow='Data Entry'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${wfSel==='Data Entry'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">Data Entry</button>
+            <button onclick="state.workbenchFilter.workflow='QC'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${wfSel==='QC'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">QC</button>
           </div>
           <input type="text" value="${escHtml(f.search)}" oninput="state.workbenchFilter.search=this.value; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
                  placeholder="Search case, study, product, associate..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-60">
@@ -2564,7 +2573,10 @@ function renderWorkbench(el) {
                   <tr class="hover:bg-slate-50/80 transition">
                     <td class="px-3.5 py-3"><input type="checkbox" ${state.selectedWorkbenchIds.has(c.caseId)?'checked':''} ${c.alreadyAssigned||!c.recommendedOwnerId?'disabled':''} onchange="toggleWorkbenchCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
                     <td class="px-3.5 py-3">
-                      <button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left">${escHtml(c.caseId)}</button>
+                      <div class="flex items-center gap-1.5">
+                        <button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left">${escHtml(c.caseId)}</button>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${c.workflowCategory==='QC'?'bg-indigo-50 text-indigo-700':'bg-slate-100 text-slate-600'}">${c.workflowCategory==='Data Entry'?'DE':escHtml(c.workflowCategory)}</span>
+                      </div>
                       <div class="text-[11px] text-slate-500 mt-0.5">${escHtml(c.studyId || 'Missing Study')} • ${escHtml(c.product || '—')}</div>
                     </td>
                     <td class="px-3.5 py-3">${priorityBadge(c.priority, c.tieBreakRank)}<div class="text-[11px] text-slate-400 mt-1 max-w-[180px] truncate" title="${escHtml(c.triggers.join(' | '))}">${escHtml(c.triggers[0])}</div></td>
