@@ -1024,6 +1024,10 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iOwnerId = findCol(['owner id', 'emp', 'employee #', 'emp id'], -1);
   const iWf = findCol(['workflow', 'stage', 'stream'], 2);
   const iStatus = findCol(['acceptance status', 'status'], 3);
+  const iCompStatus = findCol(['completion status'], -1);
+  const iCompleted = findCol(['completed'], -1);
+  const iCompAt = findCol(['completed at'], -1);
+  const iRunId = findCol(['run id'], -1);
   const iTs = findCol(['assigned at', 'timestamp', 'date'], 4);
 
   let count = 0;
@@ -1043,6 +1047,9 @@ function parseMasterTrackerSheet(sheet, fileName) {
     const wfCat = (wfStr.includes('qc') || wfStr.includes('quality')) ? 'QC'
       : wfStr.includes('intake') ? 'Intake' : 'Data Entry';
     const accStatus = cleanStr(r[iStatus]) || 'Tracked';
+    const compStatusStr = iCompStatus >= 0 ? cleanStr(r[iCompStatus]) : '';
+    const compFlagStr = iCompleted >= 0 ? cleanStr(r[iCompleted]).toLowerCase() : '';
+    const isCompleted = compFlagStr === 'yes' || compFlagStr === 'true' || compStatusStr.toLowerCase().includes('completed') || compStatusStr.toLowerCase().includes('closed');
     state.masterTracker[cid] = {
       ownerId: assoc ? assoc.empId : (rawOwnerId || rawOwner),
       ownerName: assoc ? assoc.name : (rawOwner || rawOwnerId || 'Tracked Owner'),
@@ -1051,6 +1058,10 @@ function parseMasterTrackerSheet(sheet, fileName) {
       accepted: accStatus.toLowerCase().includes('accept'),
       acceptanceStatus: accStatus,
       acceptedAt: accStatus.toLowerCase().includes('accept') ? new Date().toISOString() : null,
+      completionStatus: compStatusStr || (isCompleted ? 'Completed' : 'In Progress'),
+      completed: isCompleted,
+      completedAt: iCompAt >= 0 ? cleanStr(r[iCompAt]) : '',
+      runId: iRunId >= 0 ? cleanStr(r[iRunId]) : '',
       fromTrackerFile: true
     };
     count++;
@@ -1323,7 +1334,7 @@ function computeActiveWorkloadMap(workflowFilter = null) {
   state.associates.forEach(a => map[a.empId] = 0);
   for (const c of state.rawCases) {
     const mt = state.masterTracker[c.caseId];
-    if (!mt || !mt.ownerId) continue;
+    if (!mt || !mt.ownerId || mt.completed) continue;
     if (workflowFilter && workflowFilter !== 'ALL' && mt.workflow !== workflowFilter) continue;
     map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + computeCaseWeight(c)).toFixed(2));
   }
@@ -2154,18 +2165,31 @@ function exportMasterTrackerWorkbook() {
     const ev = evalMap[cid] || {};
     const hist = raw.history || [];
     const lastHist = hist.length ? hist[hist.length - 1] : null;
+    const prevHist = [...hist].reverse().find(h => (h.event || '').toLowerCase().includes('reassigned') || (h.event || '').toLowerCase().includes('override') || (h.event || '').toLowerCase().includes('released'));
+    const isCompleted = !!mt.completed || (mt.completionStatus || '').toLowerCase().includes('completed') || (mt.completionStatus || '').toLowerCase().includes('closed');
+    const compStatus = mt.completionStatus || (isCompleted ? 'Completed' : (mt.deReleasedAt ? 'Moved to QC (DE Completed)' : 'In Progress'));
     return {
       'Case ID': cid,
       'Owner ID': mt.ownerId || '',
       'Assigned Owner': mt.ownerName || '',
       'Workflow': mt.workflow || 'Data Entry',
+      'Current Argus State': raw.workflowState || '',
       'Acceptance Status': mt.acceptanceStatus || 'Tracked',
+      'Completion Status': compStatus,
+      'Completed': isCompleted ? 'Yes' : 'No',
+      'Completed At': mt.completedAt || mt.deReleasedAt || '',
       'Priority': ev.priority || '',
+      'Due Risk': ev.dueRiskLabel || '',
+      'Regulatory Due': raw.regDue || '',
+      'KPI Due': raw.kpiDue || '',
       'Study ID': raw.studyId || '',
       'Product': raw.product || '',
       'Run ID': mt.runId || state.runId || '',
+      'Rule Version': state.rules?.ruleVersion || 'v2.4',
       'Assigned At': mt.assignedAt || '',
       'Accepted At': mt.acceptedAt || '',
+      'Previous Owner': prevHist && prevHist.note && prevHist.note.startsWith('From ') ? prevHist.note.replace(/^From\s+/, '') : (mt.previousDeOwnerName || ''),
+      'Override / Reassign Reason': prevHist ? `${prevHist.event}${prevHist.note ? ' — ' + prevHist.note : ''}` : '',
       'Last Action': lastHist ? `${lastHist.event}${lastHist.note ? ' — ' + lastHist.note : ''}` : (mt.acceptanceStatus || 'Tracked')
     };
   });
