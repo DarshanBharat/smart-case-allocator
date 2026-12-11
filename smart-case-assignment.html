@@ -81,10 +81,10 @@
               <option value="Availability Change (Reassignment)">Availability Change</option>
             </select>
 
-            <!-- Rules & Settings Button -->
-            <button onclick="openRulesModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0" title="Configure rules, weights & run settings">
+            <!-- Settings Button -->
+            <button onclick="openRulesModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0" title="Configure shift, time per case & scope settings">
               <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
-              <span class="hidden sm:inline">Rules</span>
+              <span class="hidden sm:inline">Settings</span>
             </button>
 
             <button onclick="openUploadModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">
@@ -278,26 +278,26 @@
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
       <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
-          <h2 class="text-sm font-semibold text-slate-900">Rules, Case Weights & Parameters</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Configure shift parameters, workload mode (simple 1.0 vs. weighted), and Step 2.1–2.6 filter criteria.</p>
+          <h2 class="text-sm font-semibold text-slate-900">Settings &amp; Parameters</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Configure standard shift duration, time per case, and Step 2.1–2.6 filter criteria.</p>
         </div>
         <button onclick="closeRulesModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">&times;</button>
       </div>
       <div class="p-6 space-y-5 overflow-y-auto text-xs">
         <!-- Section A: Run & Shift -->
         <div class="space-y-3">
-          <div class="font-semibold text-slate-900">Shift & Governance Parameters</div>
+          <div class="font-semibold text-slate-900">Shift &amp; Governance Parameters</div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label class="block text-slate-600 mb-1">Approving Team Lead</label>
               <select id="ctrlTeamLead" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white"></select>
             </div>
             <div>
-              <label class="block text-slate-600 mb-1">Standard Shift</label>
-              <select id="ctrlStdMinutes" onchange="onShiftMinutesChanged()" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
-                <option value="450">450 min (7.5h India)</option>
-                <option value="480">480 min (8.0h India)</option>
-              </select>
+              <label class="block text-slate-600 mb-1">Standard Shift (min)</label>
+              <div class="flex items-center gap-1.5 border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+                <input id="ctrlStdMinutes" type="number" min="30" max="720" step="15" value="450" oninput="previewRuleTargets()" class="w-full tabular-nums focus:outline-none">
+                <span class="text-[11px] text-slate-400">min</span>
+              </div>
             </div>
             <div>
               <label class="block text-slate-600 mb-1">P1 / Complex Min Tenure (yrs)</label>
@@ -1187,7 +1187,8 @@ function parseMasterSheet(sheet, fileName) {
 // ----------------------------------------------------------------------------
 function getProratedCapacity(assoc) {
   const stdMin = getStdMinutes();
-  const baseTarget = stdMin >= 480 ? state.targets[assoc.workflowCategory].target480 : state.targets[assoc.workflowCategory].target450;
+  const t = state.targets[assoc.workflowCategory] || state.targets['Data Entry'];
+  const baseTarget = t?.aht > 0 ? (stdMin / t.aht) : (stdMin >= 480 ? t.target480 : t.target450);
   if (assoc.status === 'Long Leave' || assoc.status === 'Attrited' || assoc.unplannedLeave) return 0;
   return Math.floor((baseTarget * assoc.availableMinutes) / stdMin);
 }
@@ -2299,16 +2300,18 @@ function saveRulesAndApply() {
   const qcAht = Math.max(1, parseFloat(document.getElementById('ruleAhtQC')?.value) || 34);
   state.targets['Data Entry'] = { target450: Number((450 / deAht).toFixed(2)), target480: Number((480 / deAht).toFixed(2)), aht: deAht };
   state.targets['QC'] = { target450: Number((450 / qcAht).toFixed(2)), target480: Number((480 / qcAht).toFixed(2)), aht: qcAht };
-  const stdMin = getStdMinutes();
+  const stdMin = Math.max(30, parseInt(document.getElementById('ctrlStdMinutes')?.value || '450', 10) || 450);
+  if (document.getElementById('ctrlStdMinutes')) document.getElementById('ctrlStdMinutes').value = stdMin;
   state.associates.forEach(a => {
     const t = state.targets[a.workflowCategory] || state.targets['Data Entry'];
-    a.dailyTarget = Number((stdMin >= 480 ? t.target480 : t.target450).toFixed(2));
+    if (a.status !== 'Long Leave' && !a.unplannedLeave && a.availableMinutes > 0) a.availableMinutes = stdMin;
+    a.dailyTarget = Number((t?.aht > 0 ? stdMin / t.aht : (stdMin >= 480 ? t.target480 : t.target450)).toFixed(2));
   });
   updateMetaTargetUI();
   closeRulesModal();
   saveSession();
   if (hasMaster() || hasWorklist()) runAssignmentEngine();
-  showToast(`Saved rules (DE ${deAht}m/case, QC ${qcAht}m/case)`, 'emerald');
+  showToast(`Saved settings (Shift ${stdMin}m • DE ${deAht}m/case, QC ${qcAht}m/case)`, 'emerald');
 }
 
 // ----------------------------------------------------------------------------
@@ -3964,8 +3967,10 @@ function populateTeamLeadDropdowns() {
 
 function updateMetaTargetUI() {
   const stdMin = getStdMinutes();
-  document.getElementById('metaTargetDE').textContent = Math.floor(stdMin >= 480 ? state.targets['Data Entry'].target480 : state.targets['Data Entry'].target450);
-  document.getElementById('metaTargetQC').textContent = Math.floor(stdMin >= 480 ? state.targets['QC'].target480 : state.targets['QC'].target450);
+  const deT = state.targets['Data Entry'];
+  const qcT = state.targets['QC'];
+  document.getElementById('metaTargetDE').textContent = Math.floor(deT?.aht > 0 ? stdMin / deT.aht : (stdMin >= 480 ? deT.target480 : deT.target450));
+  document.getElementById('metaTargetQC').textContent = Math.floor(qcT?.aht > 0 ? stdMin / qcT.aht : (stdMin >= 480 ? qcT.target480 : qcT.target450));
 }
 
 function updateSourceIndicators() {
