@@ -1877,7 +1877,7 @@ function refreshEmailTemplate() {
 
   const chipsEl = document.getElementById('emailAssocChips');
   const missingEmailsWarn = (!emails.length && podAssocs.length)
-    ? `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No email addresses found on loaded associates. Please re-upload your <strong>Resource Master</strong> Excel once so TCS / GSK Mail IDs are loaded.</div>`
+    ? `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><span>No email addresses found on loaded associates (cached from before this update).</span><button type="button" onclick="closeEmailModal(); openUploadModal();" class="px-2.5 py-1 rounded bg-amber-700 hover:bg-amber-800 text-white font-medium shrink-0">Re-upload Resource Master</button></div>`
     : '';
   if (assocWithCases.length) {
     chipsEl.innerHTML = `
