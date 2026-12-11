@@ -4376,24 +4376,24 @@ function renderOverviewPage(main) {
       <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
         <button onclick="scrollToSection('sec-analytics')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Analytics & KPIs</button>
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
-        <button onclick="scrollToSection('sec-exceptions')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Exception Queue (${state.exceptions.length})</button>
         <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
+        <button onclick="scrollToSection('sec-exceptions')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Exception Queue (${state.exceptions.length})</button>
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
-      <section id="sec-exceptions" class="scroll-mt-16 space-y-3">
-        ${sectionHeaderHtml('Exception Queue', 'Capacity holds first, then eligibility, stale reports, leave, missing data, conflicts and pending acceptances')}
-        <div id="slotExceptions"></div>
-      </section>
       ${hasWorklist() ? `
         <section id="sec-workbench" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Assignment & Reassignment Workbench', 'Ranked P1 / P2 / P3 queue with DE / QC color coding, dedicated routing, and bulk reassignment')}
+          ${sectionHeaderHtml('Assignment & Reassignment Workbench', '')}
           <div id="slotWorkbench"></div>
         </section>
       ` : ''}
       <section id="sec-capacity" class="scroll-mt-16 space-y-3">
         ${sectionHeaderHtml('Resource Capacity & Associate Workload', '')}
         <div id="slotCapacity"></div>
+      </section>
+      <section id="sec-exceptions" class="scroll-mt-16 space-y-3">
+        ${sectionHeaderHtml('Exception Queue', '')}
+        <div id="slotExceptions"></div>
       </section>
     </div>
   `;
