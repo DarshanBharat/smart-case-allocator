@@ -1798,39 +1798,83 @@ function buildAssociateEmailBody(a, cases, triggerLabel) {
   return lines.join('\n');
 }
 
+function sanitizeSheetName(name, usedSet) {
+  let base = String(name || 'Associate').replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').replace(/[\\/?*\[\]:]/g, ' ').trim() || 'Associate';
+  let cand = base.slice(0, 31);
+  let idx = 2;
+  while (usedSet.has(cand.toLowerCase())) {
+    const suffix = ` (${idx++})`;
+    cand = base.slice(0, 31 - suffix.length) + suffix;
+  }
+  usedSet.add(cand.toLowerCase());
+  return cand;
+}
+
 function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
   const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
   const targetAssocs = singleEmpId
     ? state.associates.filter(a => a.empId === singleEmpId)
     : state.associates.filter(a => lead === 'ALL' || a.teamLead === lead);
 
-  const rows = [];
+  const summaryRows = [];
+  const personSheets = [];
+  const usedNames = new Set(['summary']);
+  const allRows = [];
+
   for (const a of targetAssocs) {
     const cases = getAssignedCasesForAssoc(a.empId);
+    if (!cases.length) continue;
     const email = getAssocEmail(a, domainPref);
-    for (const c of cases) {
-      rows.push({
-        'Assigned Owner': a.name,
-        'Email': email,
-        'Workflow': c.mtWorkflow === 'QC' ? 'QC' : 'Data Entry',
-        'Case ID': c.caseId,
-        'Priority': c.priority || '',
-        'Study ID': c.studyId || '',
-        'Product': c.product || '',
-        'Due Risk': c.dueRiskLabel || '',
-        'Regulatory Due': c.regDueDate || '',
-        'KPI Due': c.kpiDueDate || '',
-        'Acceptance Status': c.mtStatus || 'Assigned'
-      });
-    }
+    const p1 = cases.filter(c => c.priority === 'P1').length;
+    const p2 = cases.filter(c => c.priority === 'P2').length;
+    const p3 = cases.filter(c => c.priority === 'P3').length;
+    summaryRows.push({
+      'Associate Name': a.name,
+      'Email': email,
+      'Workflow': a.workflowCategory,
+      'Total Cases': cases.length,
+      'P1 Critical': p1,
+      'P2 Medium': p2,
+      'P3 Standard': p3
+    });
+    const pRows = cases.map(c => ({
+      'Case ID': c.caseId,
+      'Workflow': c.mtWorkflow === 'QC' ? 'QC' : 'Data Entry',
+      'Priority': c.priority || '',
+      'Study ID': c.studyId || '',
+      'Product': c.product || '',
+      'Due Risk': c.dueRiskLabel || '',
+      'Regulatory Due': c.regDueDate || '',
+      'KPI Due': c.kpiDueDate || '',
+      'Acceptance Status': c.mtStatus || 'Assigned'
+    }));
+    const sheetName = sanitizeSheetName(a.name, usedNames);
+    personSheets.push({ sheetName, assocName: a.name, rows: pRows });
+    pRows.forEach(r => allRows.push({ 'Assigned Owner': a.name, ...r }));
   }
+
+  if (summaryRows.length > 1) {
+    summaryRows.push({
+      'Associate Name': 'TOTAL',
+      'Email': '',
+      'Workflow': '',
+      'Total Cases': summaryRows.reduce((s, r) => s + r['Total Cases'], 0),
+      'P1 Critical': summaryRows.reduce((s, r) => s + r['P1 Critical'], 0),
+      'P2 Medium': summaryRows.reduce((s, r) => s + r['P2 Medium'], 0),
+      'P3 Standard': summaryRows.reduce((s, r) => s + r['P3 Standard'], 0)
+    });
+  }
+
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: 'No assigned cases' }]), 'Case_Allocation');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows.length ? summaryRows : [{ Info: 'No assigned cases' }]), 'Summary');
+  for (const ps of personSheets) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ps.rows), ps.sheetName);
+  }
   const now = new Date();
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   const fname = `Case_Allocation_${TODAY_STR}_${hhmm}.xlsx`;
   const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
-  return { wb, fname, base64, rows };
+  return { wb, fname, base64, rows: allRows, summaryRows, personSheets };
 }
 
 function downloadAllocationExcelOnly() {
@@ -1859,12 +1903,78 @@ function openEmailModal(leadName = 'ALL') {
   sel.innerHTML = `<option value="ALL">All Team Leads</option>` +
     leads.map(l => `<option value="${escHtml(l)}" ${l === leadName ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
   if (leadName && leadName !== 'ALL' && leads.includes(leadName)) sel.value = leadName;
+  state.emailPreviewSheet = 'Summary';
   refreshEmailTemplate();
   document.getElementById('emailModal').classList.remove('hidden');
 }
 
 function closeEmailModal() {
   document.getElementById('emailModal').classList.add('hidden');
+}
+
+function setEmailPreviewSheet(sheetName) {
+  state.emailPreviewSheet = sheetName;
+  refreshEmailExcelPreview();
+}
+
+function refreshEmailExcelPreview() {
+  const previewEl = document.getElementById('emailExcelPreview');
+  if (!previewEl) return;
+  const lead = document.getElementById('emailLeadSelect')?.value || 'ALL';
+  const { fname, summaryRows, personSheets } = buildAllocationExcelForEmail(lead);
+  const activeSheet = state.emailPreviewSheet || 'Summary';
+  const activePerson = personSheets.find(p => p.sheetName === activeSheet);
+  const showSummary = !activePerson;
+
+  const tabsHtml = [
+    `<button type="button" onclick="setEmailPreviewSheet('Summary')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${showSummary ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">Summary</button>`,
+    ...personSheets.map(ps => `<button type="button" onclick="setEmailPreviewSheet('${escHtml(ps.sheetName.replace(/'/g, "\\'"))}')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${activeSheet === ps.sheetName ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">${escHtml(ps.sheetName)} (${ps.rows.length})</button>`)
+  ].join('');
+
+  const tableHtml = showSummary ? `
+    <table class="w-full text-left text-[11px]">
+      <thead class="bg-slate-50/70 sticky top-0 border-b border-slate-100 text-slate-500">
+        <tr><th class="px-3 py-1.5">Associate</th><th class="px-3 py-1.5">Workflow</th><th class="px-3 py-1.5 text-right">Total</th><th class="px-3 py-1.5 text-right">P1</th><th class="px-3 py-1.5 text-right">P2</th><th class="px-3 py-1.5 text-right">P3</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        ${summaryRows.map(r => `<tr class="${r['Associate Name'] === 'TOTAL' ? 'bg-slate-50 font-semibold' : ''}">
+          <td class="px-3 py-1.5 text-slate-800">${escHtml(r['Associate Name'])}</td>
+          <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Workflow'] || '—')}</td>
+          <td class="px-3 py-1.5 text-right tabular-nums">${r['Total Cases']}</td>
+          <td class="px-3 py-1.5 text-right tabular-nums text-red-700">${r['P1 Critical']}</td>
+          <td class="px-3 py-1.5 text-right tabular-nums text-amber-700">${r['P2 Medium']}</td>
+          <td class="px-3 py-1.5 text-right tabular-nums text-emerald-700">${r['P3 Standard']}</td>
+        </tr>`).join('') || `<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">No assigned cases to preview.</td></tr>`}
+      </tbody>
+    </table>` : `
+    <table class="w-full text-left text-[11px]">
+      <thead class="bg-slate-50/70 sticky top-0 border-b border-slate-100 text-slate-500">
+        <tr><th class="px-3 py-1.5">Case ID</th><th class="px-3 py-1.5">Workflow</th><th class="px-3 py-1.5">Priority</th><th class="px-3 py-1.5">Study ID</th><th class="px-3 py-1.5">Due Risk</th><th class="px-3 py-1.5">Reg Due</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        ${activePerson.rows.map(r => `<tr>
+          <td class="px-3 py-1.5 font-mono text-slate-900">${escHtml(r['Case ID'])}</td>
+          <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Workflow'])}</td>
+          <td class="px-3 py-1.5">${escHtml(r['Priority'])}</td>
+          <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Study ID'] || '—')}</td>
+          <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Due Risk'] || '—')}</td>
+          <td class="px-3 py-1.5 text-slate-600 tabular-nums">${escHtml(r['Regulatory Due'] || '—')}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+
+  previewEl.innerHTML = `
+    <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 text-[11px]">
+        <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">XLSX</span>
+        <span class="font-medium text-slate-800">${escHtml(fname)}</span>
+        <span class="text-slate-400">• ${1 + personSheets.length} sheets (Summary + ${personSheets.length} people)</span>
+      </div>
+      <button type="button" onclick="downloadAllocationExcelOnly()" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 shrink-0">Download Excel (.xlsx)</button>
+    </div>
+    <div class="px-3 py-2 bg-slate-50/50 border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto">${tabsHtml}</div>
+    <div class="overflow-x-auto max-h-40">${tableHtml}</div>
+  `;
 }
 
 function refreshEmailTemplate() {
@@ -1913,38 +2023,8 @@ function refreshEmailTemplate() {
     `Clinical Trial PV Team`
   ].join('\n');
 
-  const previewEl = document.getElementById('emailExcelPreview');
-  if (previewEl) {
-    const { fname, rows } = buildAllocationExcelForEmail(lead);
-    previewEl.innerHTML = `
-      <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 text-[11px]">
-          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">XLSX</span>
-          <span class="font-medium text-slate-800">${escHtml(fname)}</span>
-          <span class="text-slate-400">• ${rows.length} rows</span>
-        </div>
-        <button type="button" onclick="downloadAllocationExcelOnly()" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700">Download Excel (.xlsx)</button>
-      </div>
-      <div class="overflow-x-auto max-h-40">
-        <table class="w-full text-left text-[11px]">
-          <thead class="bg-slate-50/70 sticky top-0 border-b border-slate-100 text-slate-500">
-            <tr><th class="px-3 py-1.5">Owner</th><th class="px-3 py-1.5">Workflow</th><th class="px-3 py-1.5">Case ID</th><th class="px-3 py-1.5">Priority</th><th class="px-3 py-1.5">Study ID</th><th class="px-3 py-1.5">Due Risk</th></tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            ${rows.slice(0, 30).map(r => `<tr>
-              <td class="px-3 py-1.5 font-medium text-slate-800">${escHtml(r['Assigned Owner'])}</td>
-              <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Workflow'])}</td>
-              <td class="px-3 py-1.5 font-mono text-slate-900">${escHtml(r['Case ID'])}</td>
-              <td class="px-3 py-1.5">${escHtml(r['Priority'])}</td>
-              <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Study ID'] || '—')}</td>
-              <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Due Risk'] || '—')}</td>
-            </tr>`).join('') || `<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">No assigned cases to preview.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
-      ${rows.length > 30 ? `<div class="px-3 py-1.5 bg-slate-50/70 border-t border-slate-100 text-[10px] text-slate-400">Showing first 30 of ${rows.length} rows — click Download Excel (.xlsx) to view all.</div>` : ''}
-    `;
-  }
+  state.emailPreviewSheet = 'Summary';
+  refreshEmailExcelPreview();
 }
 
 function triggerMailtoUrl(to, cc, subject, body) {
