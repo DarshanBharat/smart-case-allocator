@@ -1056,6 +1056,34 @@ function normalizePersonTokens(str) {
   return base.toLowerCase().replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
 }
 
+function personTokenMatch(x, y) {
+  if (x === y) return true;
+  if (x.length === 1 || y.length === 1) return x[0] === y[0];
+  if (Math.min(x.length, y.length) < 4) return false;
+  // tolerate one-letter typos / spelling variants (e.g. Govekar vs Govekr)
+  if (Math.abs(x.length - y.length) > 1) return false;
+  let i = 0, j = 0, edits = 0;
+  while (i < x.length && j < y.length) {
+    if (x[i] === y[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (x.length > y.length) i++; else if (y.length > x.length) j++; else { i++; j++; }
+  }
+  return edits + (x.length - i) + (y.length - j) <= 1;
+}
+
+// True when two person references (names / IDs / ARGUS owner strings) are the same person despite
+// salutations, middle names, word order, initials or minor spelling differences.
+function isSamePerson(a, b) {
+  const sa = cleanStr(a), sb = cleanStr(b);
+  if (!sa || !sb) return false;
+  if (sa.toLowerCase() === sb.toLowerCase()) return true;
+  const ta = normalizePersonTokens(sa), tb = normalizePersonTokens(sb);
+  if (!ta.length || !tb.length) return false;
+  const [short, long] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  if (short.length < 2 && long.length > 1) return false;
+  return short.every(t => long.some(u => personTokenMatch(t, u)));
+}
+
 function findAssociateByOwnerRef(ownerId, ownerName) {
   const rawId = cleanStr(ownerId), rawName = cleanStr(ownerName);
   if (rawId) {
@@ -1081,6 +1109,8 @@ function findAssociateByOwnerRef(ownerId, ownerName) {
     });
     if (flMatches.length === 1) return flMatches[0];
   }
+  const fuzzy = state.associates.filter(a => isSamePerson(a.name, nameCand));
+  if (fuzzy.length === 1) return fuzzy[0];
   return null;
 }
 
@@ -1353,7 +1383,7 @@ function evaluatePriority(c) {
 
   return {
     priority: bestBand, tieBreakRank: bestRank >= 12 ? 12 : Math.ceil(bestRank), sortScore: bestRank,
-    triggers, triggerBands, winnerTrigger: winnerTrigger ? `#${winnerTrigger.rank} ${winnerTrigger.label}` : '', conflictingRules: bands.size > 1, missingFields,
+    triggers, triggerBands, winnerTrigger: winnerTrigger ? `#${winnerTrigger.rank} ${winnerTrigger.label}` : '', conflictingRules: (!!c.fatal || !!c.susar) && /non/i.test(c.seriousness || ''), missingFields,
     confidence: missingFields.length ? 'Low' : (!c.causality ? 'Medium' : 'High'),
     dueRiskLabel, dueRiskTone, dueBucket, regDays, kpiDays
   };
@@ -1631,7 +1661,7 @@ function runAssignmentEngine() {
       exceptions.push({ id: `EXC-MISS-${raw.caseId}`, type: 'Missing Data', severity: 'High', caseId: raw.caseId, systemAction: 'Conservative priority (P2).', leadAction: 'Correct source attributes.', detail: `Missing: ${pRes.missingFields.join(', ')}` });
     }
     if (pRes.conflictingRules) {
-      exceptions.push({ id: `EXC-CONF-${raw.caseId}`, type: 'Conflicting Priority Rules', severity: 'Medium', caseId: raw.caseId, systemAction: `Applied ${pRes.priority} using the priority hierarchy; winning trigger ${pRes.winnerTrigger}.`, leadAction: 'Validate the result if unusual.', detail: `Triggers in hierarchy order: ${pRes.triggerBands.join(' → ')}` });
+      exceptions.push({ id: `EXC-CONF-${raw.caseId}`, type: 'Conflicting Priority Rules', severity: 'Medium', caseId: raw.caseId, systemAction: `Applied ${pRes.priority} using the priority hierarchy; winning trigger ${pRes.winnerTrigger}.`, leadAction: 'Fatal/SUSAR flag contradicts a Non-Serious seriousness; confirm the source data.', detail: `Triggers in hierarchy order: ${pRes.triggerBands.join(' → ')}` });
     }
     if (isDup) {
       if ((mt.acceptanceStatus || '').toLowerCase().includes('sla') || (mt.acceptanceStatus || '').toLowerCase().includes('pending')) {
@@ -1640,7 +1670,11 @@ function runAssignmentEngine() {
         // Per the guide: a case already in the master tracker is simply not assigned again (not an exception).
         // It is a real conflict only when ARGUS shows a different owner than the Master Tracker.
         const argusOwner = raw.assignedOwnerId ? findAssociateByOwnerRef(raw.assignedOwnerId, raw.assignedOwnerId) : null;
-        if (argusOwner && mt.ownerId && argusOwner.empId !== mt.ownerId) {
+        const trackerAssoc = findAssociateByOwnerRef(mt.ownerId, mt.ownerName);
+        const sameOwner = !raw.assignedOwnerId
+          || (argusOwner && trackerAssoc && argusOwner.empId === trackerAssoc.empId)
+          || isSamePerson(raw.assignedOwnerId, mt.ownerName) || isSamePerson(raw.assignedOwnerId, mt.ownerId);
+        if (argusOwner && mt.ownerId && !sameOwner) {
           exceptions.push({ id: `EXC-DUP-${raw.caseId}`, type: 'Duplicate Conflict', severity: 'Medium', caseId: raw.caseId, ownerId: mt.ownerId, argusOwnerId: argusOwner.empId, systemAction: 'Retained Master Tracker owner; no new assignment.', leadAction: 'Choose which owner is correct.', detail: `Master Tracker: ${mt.ownerName} • ARGUS Worklist: ${argusOwner.name} (${mt.workflow}).` });
         }
       }
@@ -3583,10 +3617,10 @@ function renderDashboard(el) {
                       class="divide-x divide-slate-200/80 cursor-pointer hover:bg-slate-50 ${state.podLeadFilter===p.lead?'bg-slate-100/80':''}">
                     <td class="px-4 py-2.5 font-medium text-slate-900">${escHtml(p.lead)}</td>
                     <td class="px-4 py-2.5 text-center tabular-nums text-slate-600">${p.allocated} / ${p.total}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
-                    <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
-                    <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="event.stopPropagation(); downloadTeamAllocationExcel('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium">Excel</button><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
+                    <td class="px-4 py-2.5 text-center tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
+                    <td class="px-4 py-2.5 text-center tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
+                    <td class="px-4 py-2.5 text-center tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
+                    <td class="px-3 py-2.5 text-center whitespace-nowrap space-x-1"><button onclick="event.stopPropagation(); downloadTeamAllocationExcel('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium">Excel</button><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
                   </tr>
                 `).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view team lead summary.</td></tr>`}
               </tbody>
