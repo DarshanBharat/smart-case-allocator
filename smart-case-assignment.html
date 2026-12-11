@@ -3040,7 +3040,7 @@ function renderD3WorkloadChart(containerId, items) {
     });
   }));
 
-  const wfBarColor = d => d.workflowCategory === 'QC' ? '#7c3aed' : '#2563eb';
+  const tipHtml = d => `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.floor(d.load)} / ${Math.floor(d.cap)} cases (${Math.round(d.util)}%)<br/><span style="color:#f87171">P1: ${d.p1 || 0}</span> • <span style="color:#fbbf24">P2: ${d.p2 || 0}</span> • <span style="color:#34d399">P3: ${d.p3 || 0}</span>`;
 
   // Proposed (Pending Approval) bar behind/extending approved load
   svg.selectAll('rect.bar-proj').data(items).join('rect')
@@ -3049,17 +3049,28 @@ function renderD3WorkloadChart(containerId, items) {
     .attr('fill', d => d.workflowCategory === 'QC' ? '#c4b5fd' : '#93c5fd')
     .attr('class', 'cursor-pointer')
     .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
-    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.floor(d.load)} / ${Math.floor(d.cap)} cases (${Math.round(d.util)}%)`))
+    .on('mousemove', (ev, d) => showD3Tip(ev, tipHtml(d)))
     .on('mouseleave', hideD3Tip);
 
-  // Allocated (Active) bar on top
-  svg.selectAll('rect.bar').data(items).join('rect')
-    .attr('x', margin.left).attr('y', d => y(d.name)).attr('width', d => Math.max(0, x(d.util) - margin.left)).attr('height', y.bandwidth()).attr('rx', 3)
-    .attr('fill', wfBarColor)
-    .attr('class', 'cursor-pointer')
-    .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
-    .on('mousemove', (ev, d) => showD3Tip(ev, `<strong>${escHtml(d.fullName)}</strong><br/>Allocated: ${Math.floor(d.load)} / ${Math.floor(d.cap)} cases (${Math.round(d.util)}%)`))
-    .on('mouseleave', hideD3Tip);
+  // Stacked Priority Segments (P1 Red -> P2 Amber -> P3 Emerald)
+  const segs = [
+    { key: 'p1', start: () => 0, end: d => d.p1Util || 0, color: '#dc2626' },
+    { key: 'p2', start: d => d.p1Util || 0, end: d => (d.p1Util || 0) + (d.p2Util || 0), color: '#f59e0b' },
+    { key: 'p3', start: d => (d.p1Util || 0) + (d.p2Util || 0), end: d => d.util || 0, color: '#10b981' }
+  ];
+  segs.forEach(s => {
+    svg.selectAll(`rect.seg-${s.key}`).data(items).join('rect')
+      .attr('x', d => x(s.start(d)))
+      .attr('y', d => y(d.name))
+      .attr('width', d => Math.max(0, x(s.end(d)) - x(s.start(d))))
+      .attr('height', y.bandwidth())
+      .attr('rx', 2)
+      .attr('fill', s.color)
+      .attr('class', 'cursor-pointer')
+      .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
+      .on('mousemove', (ev, d) => showD3Tip(ev, tipHtml(d)))
+      .on('mouseleave', hideD3Tip);
+  });
 
   svg.selectAll('text.pct').data(items).join('text')
     .attr('x', d => Math.max(x(d.projUtil ?? d.util), margin.left) + 6).attr('y', d => y(d.name) + y.bandwidth() / 2 + 3.5)
@@ -3276,6 +3287,9 @@ function renderDashboard(el) {
                 <button onclick="state.workloadWfFilter='Data Entry'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>DE</button>
                 <button onclick="state.workloadWfFilter='QC'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
               </div>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-red-600"></span>P1</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-amber-500"></span>P2</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500"></span>P3</span>
             </div>
           </div>
           <div id="d3WorkloadChart"></div>
@@ -3379,11 +3393,21 @@ function renderDashboard(el) {
   const wlPool = certPool.filter(a => (wlFilter === 'ALL' || a.workflowCategory === wlFilter) && !a.name.toLowerCase().includes('shweta maurya'));
   const wlItems = wlPool.map(a => {
     const cap = getProratedCapacity(a), load = allLoadMap[a.empId] || 0, proposed = propMap[a.empId] || 0;
+    const owned = inScope.filter(c => (state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId) === a.empId);
+    const p1Cnt = owned.filter(c => c.priority === 'P1').length;
+    const p2Cnt = owned.filter(c => c.priority === 'P2').length;
+    const p3Cnt = owned.filter(c => c.priority === 'P3').length;
+    const util = cap > 0 ? (load / cap) * 100 : 0;
+    const tot = p1Cnt + p2Cnt + p3Cnt;
     const shortName = a.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ').slice(0, 2).join(' ');
     return {
       name: wlFilter === 'ALL' ? `${shortName} (${a.workflowCategory === 'Data Entry' ? 'DE' : a.workflowCategory})` : shortName,
       fullName: `${a.name} (${a.workflowCategory})`, workflowCategory: a.workflowCategory, load, proposed, cap,
-      util: cap > 0 ? (load / cap) * 100 : 0,
+      p1: p1Cnt, p2: p2Cnt, p3: p3Cnt,
+      p1Util: tot > 0 ? (p1Cnt / tot) * util : 0,
+      p2Util: tot > 0 ? (p2Cnt / tot) * util : 0,
+      p3Util: tot > 0 ? (p3Cnt / tot) * util : 0,
+      util,
       projUtil: cap > 0 ? ((load + proposed) / cap) * 100 : 0
     };
   }).sort((a, b) => b.projUtil - a.projUtil || b.util - a.util).slice(0, 12);
