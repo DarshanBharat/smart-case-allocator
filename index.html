@@ -420,6 +420,66 @@
     </div>
   </div>
 
+  <!-- Team Lead Case Allocation Email Modal -->
+  <div id="emailModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeEmailModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">Send Case Allocation Email (Outlook)</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Auto-pulls associate emails from Resource Master and formats today's allocation summary.</p>
+        </div>
+        <button onclick="closeEmailModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">&times;</button>
+      </div>
+      <div class="p-5 space-y-3.5 text-xs overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Team Lead Pod</label>
+            <select id="emailLeadSelect" onchange="refreshEmailTemplate()" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white"></select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Associate Email Source</label>
+            <select id="emailDomainSelect" onchange="refreshEmailTemplate()" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">
+              <option value="tcs">TCS Mail ID (fallback GSK)</option>
+              <option value="gsk">GSK Mail ID (fallback TCS)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">To (Auto-populated)</label>
+            <input id="emailTo" type="text" placeholder="associate1@tcs.com, associate2@tcs.com" class="w-full border border-slate-200 rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">CC (Optional)</label>
+            <input id="emailCc" type="text" placeholder="teamlead@tcs.com" class="w-full border border-slate-200 rounded-lg px-3 py-2">
+          </div>
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Subject</label>
+          <input id="emailSubject" type="text" class="w-full border border-slate-200 rounded-lg px-3 py-2 font-medium text-slate-900">
+        </div>
+        <div id="emailAssocChips" class="space-y-1.5"></div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-medium text-slate-700">Email Body Preview</label>
+            <span class="text-[11px] text-slate-400">Editable before opening Outlook</span>
+          </div>
+          <textarea id="emailBody" rows="11" class="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-800 bg-slate-50/50"></textarea>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <span class="text-[11px] text-slate-500">Long lists are automatically copied to clipboard if needed for Outlook.</span>
+        <div class="flex items-center gap-2">
+          <button onclick="copyEmailTemplate()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Copy Email</button>
+          <button onclick="launchOutlookMailto()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+            Open in Outlook
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Missing Data Modal -->
   <div id="missingDataModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target===this) closeMissingDataModal()">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden">
@@ -1101,10 +1161,15 @@ function parseMasterSheet(sheet, fileName) {
     const wsRoleLow = `${wsRaw} ${roleRaw}`.toLowerCase();
     if ((wsRoleLow.includes('intake') || wsRoleLow.includes('book')) && !wsRoleLow.includes('data entry') && !wsRoleLow.includes('quality') && !wsRoleLow.includes('case processor')) continue;
 
+    const tcsEmail = cleanStr(getVal(r, ['tcs mail id', 'tcs email', 'email', 'mail id'], 6));
+    const gskEmail = cleanStr(getVal(r, ['gsk mail id', 'gsk email'], 5));
+
     parsed.push(enrichAssociate({
       empId, name,
       status: normalizeStatus(getVal(r, ['status'], 0)),
       mudId: cleanStr(getVal(r, ['mud id'], 4)),
+      tcsEmail, gskEmail,
+      email: tcsEmail || gskEmail || '',
       city: titleCase(getVal(r, ['city'], 7)),
       country: titleCase(getVal(r, ['country'], 8)) || 'India',
       teamAlignment: cleanStr(getVal(r, ['team alignment'], 9)) || 'Clinical Trial',
@@ -1635,6 +1700,13 @@ function openAssocDrawer(empId) {
   };
 
   document.getElementById('assocDrawerBody').innerHTML = `
+    <div class="flex items-center justify-between gap-2 pb-1">
+      <div class="text-[11px] text-slate-500 truncate">${escHtml(a.tcsEmail || a.gskEmail || a.email || 'No email in Resource Master')}</div>
+      <button onclick="openSingleAssociateOutlook('${a.empId}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium shrink-0">
+        <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+        Email in Outlook
+      </button>
+    </div>
     <div class="grid grid-cols-3 gap-3">
       <div class="bg-slate-50 rounded-lg border border-slate-200/80 p-3">
         <div class="text-[11px] text-slate-500">Assigned Cases</div>
@@ -1688,6 +1760,174 @@ function openAssocDrawer(empId) {
 function closeAssocDrawer() {
   document.getElementById('assocDrawerBackdrop').classList.add('hidden');
   document.getElementById('assocDrawer').classList.add('hidden');
+}
+
+function getAssocEmail(a, domainPref = 'tcs') {
+  if (!a) return '';
+  if (domainPref === 'gsk') return a.gskEmail || a.tcsEmail || a.email || '';
+  return a.tcsEmail || a.gskEmail || a.email || '';
+}
+
+function getAssignedCasesForAssoc(empId) {
+  return state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === empId).map(c => {
+    const mt = state.masterTracker[c.caseId];
+    const ev = state.evaluatedCases.find(x => x.caseId === c.caseId) || evaluatePriority(c);
+    return { ...c, ...ev, mtWorkflow: mt?.workflow || 'Data Entry', mtStatus: mt?.acceptanceStatus || 'Assigned' };
+  }).sort((x, y) => (x.sortScore || 999) - (y.sortScore || 999));
+}
+
+function buildAssociateEmailBody(a, cases, triggerLabel) {
+  const firstName = (a.name || 'Team').replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ')[0];
+  const p1 = cases.filter(c => c.priority === 'P1').length;
+  const p2 = cases.filter(c => c.priority === 'P2').length;
+  const p3 = cases.filter(c => c.priority === 'P3').length;
+  const lines = [
+    `Hi ${firstName},`,
+    ``,
+    `Please find your case allocation for ${TODAY_STR} (${triggerLabel || 'Daily Run'}${state.runId ? ` | ${state.runId}` : ''}):`,
+    `• Workflow: ${a.workflowCategory}  |  Total Assigned: ${cases.length} case(s)  (P1: ${p1}, P2: ${p2}, P3: ${p3})`,
+    ``,
+    ...cases.map((c, idx) => `${idx + 1}. ${c.caseId}  [${c.priority}]  |  ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}  |  Study: ${c.studyId || '—'}  |  Due Risk: ${c.dueRiskLabel || '—'}  |  Reg Due: ${c.regDueDate || '—'}  |  KPI Due: ${c.kpiDueDate || '—'}`),
+    ``,
+    `Please review and accept these cases in ARGUS at the earliest, prioritizing Red (P1) and Amber (P2) cases first.`,
+    `Reach out to your Team Lead (${a.teamLead || 'Pod Lead'}) if you have any access, complexity, or capacity concerns.`,
+    ``,
+    `Regards,`,
+    `${a.teamLead || 'Team Lead'}`,
+    `Smart Case Allocation`
+  ];
+  return lines.join('\n');
+}
+
+function openSingleAssociateOutlook(empId) {
+  const a = state.associates.find(x => x.empId === empId);
+  if (!a) return;
+  const cases = getAssignedCasesForAssoc(empId);
+  const trigger = document.getElementById('ctrlRunTrigger')?.value || 'Daily Allocation';
+  const email = getAssocEmail(a, document.getElementById('emailDomainSelect')?.value || 'tcs');
+  const subject = `[Smart Case Allocation] ${TODAY_STR} (${trigger}) — ${cases.length} Case(s) Assigned`;
+  const body = buildAssociateEmailBody(a, cases, trigger);
+  triggerMailtoUrl(email, '', subject, body);
+}
+
+function openEmailModal(leadName = 'ALL') {
+  const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
+  const sel = document.getElementById('emailLeadSelect');
+  sel.innerHTML = `<option value="ALL">All Team Leads (${leads.length} pods)</option>` +
+    leads.map(l => `<option value="${escHtml(l)}" ${l === leadName ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
+  if (leadName && leadName !== 'ALL' && leads.includes(leadName)) sel.value = leadName;
+  refreshEmailTemplate();
+  document.getElementById('emailModal').classList.remove('hidden');
+}
+
+function closeEmailModal() {
+  document.getElementById('emailModal').classList.add('hidden');
+}
+
+function refreshEmailTemplate() {
+  const lead = document.getElementById('emailLeadSelect')?.value || 'ALL';
+  const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
+  const trigger = document.getElementById('ctrlRunTrigger')?.value || '08:40 Worklist (Full)';
+  const podAssocs = state.associates.filter(a => lead === 'ALL' || a.teamLead === lead);
+
+  const assocWithCases = podAssocs.map(a => ({ assoc: a, cases: getAssignedCasesForAssoc(a.empId) }))
+    .filter(x => x.cases.length > 0);
+
+  const emails = [...new Set(assocWithCases.map(x => getAssocEmail(x.assoc, domainPref)).filter(Boolean))];
+  const totalCases = assocWithCases.reduce((s, x) => s + x.cases.length, 0);
+  const allCases = assocWithCases.flatMap(x => x.cases);
+  const p1 = allCases.filter(c => c.priority === 'P1').length;
+  const p2 = allCases.filter(c => c.priority === 'P2').length;
+  const p3 = allCases.filter(c => c.priority === 'P3').length;
+
+  document.getElementById('emailTo').value = emails.join('; ');
+  document.getElementById('emailSubject').value = `[Smart Case Allocation] ${lead === 'ALL' ? 'All Pods' : lead} — ${TODAY_STR} (${trigger}) | ${totalCases} Cases`;
+
+  const chipsEl = document.getElementById('emailAssocChips');
+  if (assocWithCases.length) {
+    chipsEl.innerHTML = `
+      <div class="text-[11px] font-medium text-slate-600">Or email an individual associate directly in Outlook:</div>
+      <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+        ${assocWithCases.map(({ assoc, cases }) => `
+          <button type="button" onclick="openSingleAssociateOutlook('${assoc.empId}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/60 text-[11px] text-slate-700 transition" title="${escHtml(getAssocEmail(assoc, domainPref) || 'No email')}">
+            <span class="font-medium text-slate-900">${escHtml(assoc.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, ''))}</span>
+            <span class="text-slate-400">(${cases.length})</span>
+          </button>
+        `).join('')}
+      </div>`;
+  } else {
+    chipsEl.innerHTML = `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No assigned cases found for ${lead === 'ALL' ? 'any pod' : escHtml(lead)} yet. Click Run first to allocate cases.</div>`;
+  }
+
+  const header = [
+    `Hi Team,`,
+    ``,
+    `Please find the case allocation summary for ${TODAY_STR} (${trigger}${state.runId ? ` | ${state.runId}` : ''}):`,
+    `• Pod: ${lead === 'ALL' ? 'All Team Leads' : lead}`,
+    `• Associates: ${assocWithCases.length}  |  Total Assigned: ${totalCases} cases (P1: ${p1}, P2: ${p2}, P3: ${p3})`,
+    ``
+  ];
+
+  const sections = assocWithCases.map(({ assoc, cases }) => {
+    const aP1 = cases.filter(c => c.priority === 'P1').length;
+    const aP2 = cases.filter(c => c.priority === 'P2').length;
+    const aP3 = cases.filter(c => c.priority === 'P3').length;
+    const caseLines = cases.map(c =>
+      `   - ${c.caseId} [${c.priority}] | ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'} | ${c.studyId || '—'} | ${c.dueRiskLabel || '—'} (Reg: ${c.regDueDate || '—'} / KPI: ${c.kpiDueDate || '—'})`
+    );
+    return `${assoc.name} (${assoc.workflowCategory}) — ${cases.length} case(s) [P1:${aP1} P2:${aP2} P3:${aP3}]\n${caseLines.join('\n')}`;
+  });
+
+  const footer = [
+    ``,
+    `Please review and accept your assigned cases in ARGUS, prioritizing Red (P1) and Amber (P2) cases first.`,
+    `Please reach out if you have any availability, access, or capacity concerns.`,
+    ``,
+    `Regards,`,
+    `${lead === 'ALL' ? getActiveTeamLead() : lead}`,
+    `Smart Case Allocation`
+  ];
+
+  document.getElementById('emailBody').value = [...header, ...sections, ...footer].join('\n');
+}
+
+function triggerMailtoUrl(to, cc, subject, body) {
+  const safeTo = encodeURIComponent((to || '').replace(/;\s*/g, ','));
+  const safeCc = cc ? `&cc=${encodeURIComponent(cc.replace(/;\s*/g, ','))}` : '';
+  const safeSubj = encodeURIComponent(subject || '');
+  let safeBody = encodeURIComponent(body || '');
+  let mailto = `mailto:${safeTo}?subject=${safeSubj}${safeCc}&body=${safeBody}`;
+  if (mailto.length > 1900) {
+    navigator.clipboard?.writeText(body || '');
+    const truncatedNotice = '\n\n[Full case allocation list copied to clipboard — press Ctrl+V to paste the complete list.]';
+    const maxBodyLen = Math.max(200, 1850 - (`mailto:${safeTo}?subject=${safeSubj}${safeCc}&body=`.length + encodeURIComponent(truncatedNotice).length));
+    let shortText = '';
+    for (const ch of (body || '')) {
+      if (encodeURIComponent(shortText + ch).length > maxBodyLen) break;
+      shortText += ch;
+    }
+    mailto = `mailto:${safeTo}?subject=${safeSubj}${safeCc}&body=${encodeURIComponent(shortText + truncatedNotice)}`;
+    showToast('Opening Outlook (full list also copied to clipboard for Ctrl+V)', 'emerald');
+  } else {
+    showToast('Opening Outlook with allocation email…', 'emerald');
+  }
+  window.location.href = mailto;
+}
+
+function launchOutlookMailto() {
+  const to = document.getElementById('emailTo')?.value || '';
+  const cc = document.getElementById('emailCc')?.value || '';
+  const subject = document.getElementById('emailSubject')?.value || '';
+  const body = document.getElementById('emailBody')?.value || '';
+  triggerMailtoUrl(to, cc, subject, body);
+}
+
+function copyEmailTemplate() {
+  const to = document.getElementById('emailTo')?.value || '';
+  const subject = document.getElementById('emailSubject')?.value || '';
+  const body = document.getElementById('emailBody')?.value || '';
+  const full = `To: ${to}\nSubject: ${subject}\n\n${body}`;
+  navigator.clipboard?.writeText(full).then(() => showToast('Email template copied to clipboard', 'emerald'));
 }
 
 function openCommandPalette() {
@@ -2697,14 +2937,20 @@ function renderDashboard(el) {
         </div>
 
         <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col">
-          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="text-xs font-semibold text-slate-900">Team Lead Pod Summary</h3>
-            <span class="text-[11px] text-slate-400">Click pod to filter</span>
+          <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-xs font-semibold text-slate-900">Team Lead Pod Summary</h3>
+              <span class="text-[11px] text-slate-400">Click pod to filter</span>
+            </div>
+            <button onclick="openEmailModal(state.podLeadFilter)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition shrink-0">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              Email Team
+            </button>
           </div>
           <div class="overflow-x-auto flex-1">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-50/80 border-b border-slate-100 text-[11px] text-slate-500">
-                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Associates</th><th class="px-4 py-2 text-right">Daily Case Capacity</th><th class="px-4 py-2 text-right">Assigned Cases</th><th class="px-4 py-2 text-right">Utilization %</th></tr>
+                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Associates</th><th class="px-4 py-2 text-right">Daily Case Capacity</th><th class="px-4 py-2 text-right">Assigned Cases</th><th class="px-4 py-2 text-right">Utilization %</th><th class="px-3 py-2 text-right">Notify</th></tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${podRollup.map(p => `
@@ -2715,8 +2961,9 @@ function renderDashboard(el) {
                     <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
+                    <td class="px-3 py-2.5 text-right"><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
                   </tr>
-                `).join('') || `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view pod summary.</td></tr>`}
+                `).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view pod summary.</td></tr>`}
               </tbody>
             </table>
           </div>
