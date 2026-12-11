@@ -3000,17 +3000,32 @@ function renderD3WorkloadChart(containerId, items) {
   container.selectAll('*').remove();
   if (!items.length) { container.append('div').attr('class', 'h-56 flex items-center justify-center text-xs text-slate-400').text('No approved associates matching current filter.'); return; }
 
-  const rowH = 27, margin = { top: 8, right: 54, bottom: 24, left: 136 };
-  const height = Math.max(170, items.length * rowH + margin.top + margin.bottom), width = 540;
+  const rowH = 34, margin = { top: 8, right: 54, bottom: 24, left: 146 };
+  const height = Math.max(190, items.length * rowH + margin.top + margin.bottom), width = 540;
   const svg = container.append('svg').attr('viewBox', `0 0 ${width} ${height}`).attr('class', 'w-full');
   const maxPct = Math.max(105, d3.max(items, d => d.projUtil ?? d.util) || 100);
   const x = d3.scaleLinear().domain([0, maxPct]).range([margin.left, width - margin.right]);
-  const y = d3.scaleBand().domain(items.map(d => d.name)).range([margin.top, height - margin.bottom]).padding(0.32);
+  const y = d3.scaleBand().domain(items.map(d => d.name)).range([margin.top, height - margin.bottom]).padding(0.36);
 
   svg.selectAll('rect.track').data(items).join('rect').attr('x', margin.left).attr('y', d => y(d.name)).attr('width', x(100) - margin.left).attr('height', y.bandwidth()).attr('rx', 3).attr('fill', '#f1f5f9');
   svg.append('line').attr('x1', x(100)).attr('x2', x(100)).attr('y1', margin.top - 4).attr('y2', height - margin.bottom).attr('stroke', '#94a3b8').attr('stroke-dasharray', '3,3');
   svg.append('g').attr('transform', `translate(0,${height - margin.bottom})`).call(d3.axisBottom(x).ticks(4).tickFormat(d => d + '%')).call(g => g.select('.domain').attr('stroke', '#e2e8f0')).call(g => g.selectAll('text').attr('fill', '#64748b').attr('font-size', '10px'));
-  svg.append('g').attr('transform', `translate(${margin.left - 8},0)`).call(d3.axisLeft(y).tickSize(0)).call(g => g.select('.domain').remove()).call(g => g.selectAll('text').attr('fill', '#334155').attr('font-size', '10.5px').text(d => d.length > 18 ? d.slice(0, 17) + '…' : d));
+  svg.append('g').attr('transform', `translate(${margin.left - 8},0)`).call(d3.axisLeft(y).tickSize(0)).call(g => g.select('.domain').remove()).call(g => g.selectAll('text').attr('fill', '#334155').attr('font-size', '10px').each(function(d) {
+    const el = d3.select(this);
+    const words = String(d || '').split(/\s+/);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      if ((cur + ' ' + w).trim().length <= 18) cur = (cur + ' ' + w).trim();
+      else { if (cur) lines.push(cur); cur = w; }
+    }
+    if (cur) lines.push(cur);
+    el.text(null);
+    const startDy = lines.length > 1 ? -((lines.length - 1) * 0.52) + 0.32 : 0.32;
+    lines.forEach((ln, i) => {
+      el.append('tspan').attr('x', -4).attr('dy', i === 0 ? `${startDy}em` : '1.1em').text(ln);
+    });
+  }));
 
   const wfBarColor = d => d.workflowCategory === 'QC' ? '#7c3aed' : '#2563eb';
 
