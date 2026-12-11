@@ -461,11 +461,12 @@
         <div id="emailAssocChips" class="space-y-1.5"></div>
         <div>
           <div class="flex items-center justify-between mb-1">
-            <label class="font-medium text-slate-700">Email Body Preview</label>
+            <label class="font-medium text-slate-700">Email Message</label>
             <span class="text-[11px] text-slate-400">Editable before opening Outlook</span>
           </div>
-          <textarea id="emailBody" rows="11" class="w-full border border-slate-200 rounded-lg px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-800 bg-slate-50/50"></textarea>
+          <textarea id="emailBody" rows="7" class="w-full border border-slate-200 rounded-lg px-3 py-2 text-xs leading-relaxed text-slate-800 bg-slate-50/50"></textarea>
         </div>
+        <div id="emailExcelPreview" class="rounded-xl border border-slate-200 bg-white overflow-hidden"></div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         <span class="text-[11px] text-slate-500">Use <strong>Outlook Draft (.eml)</strong> to open Outlook with the Excel already attached.</span>
@@ -1785,12 +1786,11 @@ function buildAssociateEmailBody(a, cases, triggerLabel) {
   const lines = [
     `Hi ${firstName},`,
     ``,
-    `Please find your case allocation for ${TODAY_STR} (${triggerLabel || 'Daily Allocation'}).`,
+    `Please find attached your case allocation for ${TODAY_STR} (${triggerLabel || 'Daily Allocation'}).`,
     ``,
-    ...cases.map((c, idx) => `  ${idx + 1}. ${c.caseId}  |  ${c.priority}  |  ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}  |  Study: ${c.studyId || '—'}  |  Due Risk: ${c.dueRiskLabel || '—'}  |  Reg Due: ${c.regDueDate || '—'}  |  KPI Due: ${c.kpiDueDate || '—'}`),
+    ...cases.map((c, idx) => `${idx + 1}. ${c.caseId} — ${c.priority} (${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}, ${c.dueRiskLabel || 'On Track'})`),
     ``,
     `Kindly review and accept your assigned cases in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.`,
-    `Please reach out if you have any access, complexity, or capacity concerns.`,
     ``,
     `Best regards,`,
     `Clinical Trial PV Team`
@@ -1831,6 +1831,13 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
   const fname = `Case_Allocation_${TODAY_STR}_${hhmm}.xlsx`;
   const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
   return { wb, fname, base64, rows };
+}
+
+function downloadAllocationExcelOnly() {
+  const lead = document.getElementById('emailLeadSelect')?.value || 'ALL';
+  const { wb, fname } = buildAllocationExcelForEmail(lead);
+  XLSX.writeFile(wb, fname);
+  showToast(`Downloaded ${fname}`, 'emerald');
 }
 
 function openSingleAssociateOutlook(empId) {
@@ -1894,30 +1901,50 @@ function refreshEmailTemplate() {
     chipsEl.innerHTML = `${missingEmailsWarn}<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No assigned cases found yet. Click Run first to allocate cases.</div>`;
   }
 
-  const header = [
+  document.getElementById('emailBody').value = [
     `Hi Team,`,
     ``,
-    `Please find the case allocation for ${TODAY_STR} (${trigger}). The detailed Excel allocation sheet is attached for your reference.`,
-    ``
-  ];
-
-  const sections = assocWithCases.map(({ assoc, cases }) => {
-    const caseLines = cases.map(c =>
-      `  • ${c.caseId}  |  ${c.priority}  |  ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}  |  Study: ${c.studyId || '—'}  |  Due Risk: ${c.dueRiskLabel || '—'}  |  Reg Due: ${c.regDueDate || '—'}  |  KPI Due: ${c.kpiDueDate || '—'}`
-    );
-    return `${assoc.name} (${assoc.workflowCategory}):\n${caseLines.join('\n')}`;
-  });
-
-  const footer = [
+    `Please find attached the case allocation Excel sheet for ${TODAY_STR} (${trigger}).`,
     ``,
-    `Kindly review and accept your assigned cases in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.`,
-    `Please reach out if you need any support or have any questions.`,
+    `Kindly review your assigned cases in the attached file and accept them in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.`,
+    `Please reach out if you have any questions or concerns.`,
     ``,
     `Best regards,`,
     `Clinical Trial PV Team`
-  ];
+  ].join('\n');
 
-  document.getElementById('emailBody').value = [...header, ...sections, ...footer].join('\n');
+  const previewEl = document.getElementById('emailExcelPreview');
+  if (previewEl) {
+    const { fname, rows } = buildAllocationExcelForEmail(lead);
+    previewEl.innerHTML = `
+      <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-[11px]">
+          <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">XLSX</span>
+          <span class="font-medium text-slate-800">${escHtml(fname)}</span>
+          <span class="text-slate-400">• ${rows.length} rows</span>
+        </div>
+        <button type="button" onclick="downloadAllocationExcelOnly()" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700">Download Excel (.xlsx)</button>
+      </div>
+      <div class="overflow-x-auto max-h-40">
+        <table class="w-full text-left text-[11px]">
+          <thead class="bg-slate-50/70 sticky top-0 border-b border-slate-100 text-slate-500">
+            <tr><th class="px-3 py-1.5">Owner</th><th class="px-3 py-1.5">Workflow</th><th class="px-3 py-1.5">Case ID</th><th class="px-3 py-1.5">Priority</th><th class="px-3 py-1.5">Study ID</th><th class="px-3 py-1.5">Due Risk</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${rows.slice(0, 30).map(r => `<tr>
+              <td class="px-3 py-1.5 font-medium text-slate-800">${escHtml(r['Assigned Owner'])}</td>
+              <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Workflow'])}</td>
+              <td class="px-3 py-1.5 font-mono text-slate-900">${escHtml(r['Case ID'])}</td>
+              <td class="px-3 py-1.5">${escHtml(r['Priority'])}</td>
+              <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Study ID'] || '—')}</td>
+              <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Due Risk'] || '—')}</td>
+            </tr>`).join('') || `<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">No assigned cases to preview.</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+      ${rows.length > 30 ? `<div class="px-3 py-1.5 bg-slate-50/70 border-t border-slate-100 text-[10px] text-slate-400">Showing first 30 of ${rows.length} rows — click Download Excel (.xlsx) to view all.</div>` : ''}
+    `;
+  }
 }
 
 function triggerMailtoUrl(to, cc, subject, body) {
@@ -1960,37 +1987,10 @@ function downloadOutlookEmlWithExcel() {
   const cc = (document.getElementById('emailCc')?.value || '').replace(/;\s*/g, ', ');
   const subject = document.getElementById('emailSubject')?.value || '';
   const body = document.getElementById('emailBody')?.value || '';
-  const { fname, base64, rows } = buildAllocationExcelForEmail(lead);
+  const { fname, base64 } = buildAllocationExcelForEmail(lead);
   const boundary = `----=_Part_${Date.now()}`;
-  const htmlRows = rows.map(r => `
-    <tr>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Assigned Owner'])}</td>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Workflow'])}</td>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;font-weight:600;">${escHtml(r['Case ID'])}</td>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Priority'])}</td>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Study ID'])}</td>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Due Risk'])}</td>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Regulatory Due'])}</td>
-      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['KPI Due'])}</td>
-    </tr>`).join('');
-  const htmlBody = `<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#1e293b;line-height:1.5;">
-    <p>Hi Team,</p>
-    <p>Please find the case allocation for <strong>${escHtml(TODAY_STR)}</strong>. The detailed Excel allocation sheet (<strong>${escHtml(fname)}</strong>) is attached for your reference.</p>
-    <table style="border-collapse:collapse;font-size:12px;width:100%;margin:12px 0;">
-      <thead><tr style="background:#f8fafc;text-align:left;">
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Assigned Owner</th>
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Workflow</th>
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Case ID</th>
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Priority</th>
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Study ID</th>
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Due Risk</th>
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Reg Due</th>
-        <th style="padding:7px 10px;border:1px solid #e2e8f0;">KPI Due</th>
-      </tr></thead>
-      <tbody>${htmlRows}</tbody>
-    </table>
-    <p>Kindly review and accept your assigned cases in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.<br/>Please reach out if you need any support or have any questions.</p>
-    <p>Best regards,<br/>Clinical Trial PV Team</p>
+  const htmlBody = `<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#1e293b;line-height:1.6;">
+    ${escHtml(body).replace(/\n/g, '<br/>')}
   </body></html>`;
 
   const emlLines = [
