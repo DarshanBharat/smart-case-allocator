@@ -1463,16 +1463,29 @@ function seedMasterTrackerFromCases() {
   }
 }
 
+// A DE case reserves a future QC slot unless a certified DE associate is working a P2/P3 case.
+function needsQcReservation(c, deOwner) {
+  if (deOwner && getCertTier(deOwner.certStatus) === 1 && c.priority !== 'P1') return false;
+  return true;
+}
+
 function computeActiveWorkloadMap(workflowFilter = null) {
   const map = {};
   state.associates.forEach(a => map[a.empId] = 0);
+  const includeReserved = !workflowFilter || workflowFilter === 'ALL' || workflowFilter === 'QC';
   for (const c of state.rawCases) {
     const mt = state.masterTracker[c.caseId];
     if (!mt || !mt.ownerId || mt.completed) continue;
-    if (workflowFilter && workflowFilter !== 'ALL' && mt.workflow !== workflowFilter) continue;
-    const assoc = state.associates.find(a => a.empId === mt.ownerId);
-    const effLoad = getEffectiveCaseLoadForAssoc(c, assoc, mt.workflow);
-    map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + effLoad).toFixed(2));
+    if (!workflowFilter || workflowFilter === 'ALL' || mt.workflow === workflowFilter) {
+      const assoc = state.associates.find(a => a.empId === mt.ownerId);
+      const effLoad = getEffectiveCaseLoadForAssoc(c, assoc, mt.workflow);
+      map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + effLoad).toFixed(2));
+    }
+    // Reserved future QC work for the planned QC owner (case still in Data Entry)
+    if (includeReserved && mt.workflow === 'Data Entry' && mt.plannedQcOwnerId) {
+      const qa = state.associates.find(a => a.empId === mt.plannedQcOwnerId);
+      if (qa) map[qa.empId] = Number(((map[qa.empId] || 0) + getEffectiveCaseLoadForAssoc(c, qa, 'QC')).toFixed(2));
+    }
   }
   return map;
 }
@@ -1575,6 +1588,8 @@ function runAssignmentEngine() {
       if (mt.workflow === 'Data Entry') {
         raw.previousDeOwnerId = mt.ownerId || '';
         raw.previousDeOwnerName = mt.ownerName || '';
+        raw.plannedQcOwnerId = mt.plannedQcOwnerId || '';
+        raw.plannedQcOwnerName = mt.plannedQcOwnerName || '';
       }
       logAudit({ action: 'CASE_RELEASED', caseId: raw.caseId, oldOwner: `${mt.ownerName} (${mt.workflow})`, newOwner: `${currentWf} Queue`, reason: `Workflow advanced in ARGUS Worklist (${mt.workflow} → ${currentWf})` });
       delete state.masterTracker[raw.caseId];
@@ -1603,6 +1618,8 @@ function runAssignmentEngine() {
       currentOwnerId: isDup ? mt.ownerId : '', currentOwnerName: isDup ? mt.ownerName : '',
       previousDeOwnerId: raw.previousDeOwnerId || (mt && mt.previousDeOwnerId) || '',
       previousDeOwnerName: raw.previousDeOwnerName || (mt && mt.previousDeOwnerName) || '',
+      plannedQcOwnerId: raw.plannedQcOwnerId || (mt && mt.plannedQcOwnerId) || '',
+      plannedQcOwnerName: raw.plannedQcOwnerName || (mt && mt.plannedQcOwnerName) || '',
       acceptanceStatus: isDup ? (mt.acceptanceStatus || 'Accepted') : 'Unassigned',
       dedicatedRule: findDedicatedMapping(raw),
       recommendedOwnerId: '', recommendedOwnerName: '',
@@ -1676,6 +1693,10 @@ function runAssignmentEngine() {
     }
 
     eligiblePool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
+    if (c.workflowCategory === 'QC' && c.plannedQcOwnerId) {
+      const pi = eligiblePool.findIndex(m => m.associate.empId === c.plannedQcOwnerId);
+      if (pi > 0) eligiblePool.unshift(eligiblePool.splice(pi, 1)[0]);
+    }
 
     const w = eligiblePool[0];
     if (c.priority === 'P1') p1LoadMap[w.associate.empId] = (p1LoadMap[w.associate.empId] || 0) + 1;
@@ -1718,6 +1739,45 @@ function runAssignmentEngine() {
       rawRef.history.push({ ts: runTs, event: allocLabel, owner: w.associate.name, by: 'Auto-Allocator', note: `Run ${state.runId} (${c.workflowCategory})` });
     }
     autoAllocatedCount++;
+  }
+
+  // QC pre-planning: reserve a future QC owner for every assigned DE case (except certified DE associates' P2/P3),
+  // so QC capacity is held from the start of the day and the DE associate can see who will QC the case.
+  if (!staleHalted) {
+    for (const c of inScopeList) {
+      if (c.workflowCategory !== 'Data Entry') continue;
+      const mt = state.masterTracker[c.caseId];
+      if (!mt || mt.completed || mt.workflow !== 'Data Entry' || !mt.ownerId) continue;
+      const deOwner = state.associates.find(a => a.empId === mt.ownerId);
+      if (!needsQcReservation(c, deOwner)) {
+        mt.plannedQcOwnerId = ''; mt.plannedQcOwnerName = '';
+        c.plannedQcOwnerId = ''; c.plannedQcOwnerName = ''; c.qcPlanNote = 'Not required (certified DE, P2/P3)';
+        continue;
+      }
+      if (mt.plannedQcOwnerId) {
+        const pa = state.associates.find(a => a.empId === mt.plannedQcOwnerId);
+        if (pa && pa.status !== 'Long Leave' && pa.status !== 'Attrited' && !pa.unplannedLeave) {
+          c.plannedQcOwnerId = mt.plannedQcOwnerId; c.plannedQcOwnerName = mt.plannedQcOwnerName; continue;
+        }
+        if (pa) simulatedLoad[pa.empId] = Number(Math.max(0, (simulatedLoad[pa.empId] || 0) - getEffectiveCaseLoadForAssoc(c, pa, 'QC')).toFixed(2));
+        mt.plannedQcOwnerId = ''; mt.plannedQcOwnerName = '';
+      }
+      const probe = { ...c, previousDeOwnerId: mt.ownerId, previousDeOwnerName: mt.ownerName };
+      const pool = state.associates.map(a => {
+        const ev = evaluateEligibilityForCase(probe, a, 'QC', simulatedLoad, null);
+        ev.p1Count = p1LoadMap[a.empId] || 0;
+        ev.completedCount = completedMap[a.empId] || 0;
+        return ev;
+      }).filter(m => m.eligible);
+      if (!pool.length) { c.plannedQcOwnerId = ''; c.plannedQcOwnerName = ''; c.qcPlanNote = 'No QC capacity yet — will be allocated when case reaches QC'; continue; }
+      pool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
+      const q = pool[0];
+      mt.plannedQcOwnerId = q.associate.empId;
+      mt.plannedQcOwnerName = q.associate.name;
+      c.plannedQcOwnerId = q.associate.empId;
+      c.plannedQcOwnerName = q.associate.name;
+      simulatedLoad[q.associate.empId] = Number(((simulatedLoad[q.associate.empId] || 0) + q.effWeight).toFixed(2));
+    }
   }
 
   state.evaluatedCases = inScopeList;
@@ -2988,7 +3048,7 @@ function exportAuditExcel() { const wb = XLSX.utils.book_new(); XLSX.utils.book_
 function exportAuditCSV() { triggerDownload(XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(state.auditLog)), `Audit_Export_${TODAY_STR}.csv`, 'text/csv;charset=utf-8;'); }
 function exportAuditJSON() { triggerDownload(JSON.stringify(state.auditLog, null, 2), `Audit_Export_${TODAY_STR}.json`, 'application/json'); }
 function exportPrioritizationExcel() {
-  const rows = state.evaluatedCases.map(c => ({ Priority: c.priority, Rank: c.tieBreakRank, 'Case ID': c.caseId, 'Study ID': c.studyId, Product: c.product, Workflow: c.workflowState, 'Reg Due': c.regDueDate, 'KPI Due': c.kpiDueDate, 'Due Risk': c.dueRiskLabel, Triggers: c.triggers.join('; '), 'Load (cases)': c.weight, Owner: c.currentOwnerName || c.recommendedOwnerName || 'HELD', Status: c.recommendationStatus }));
+  const rows = state.evaluatedCases.map(c => ({ Priority: c.priority, Rank: c.tieBreakRank, 'Case ID': c.caseId, 'Study ID': c.studyId, Product: c.product, Workflow: c.workflowState, 'Reg Due': c.regDueDate, 'KPI Due': c.kpiDueDate, 'Due Risk': c.dueRiskLabel, Triggers: c.triggers.join('; '), 'Load (cases)': c.weight, Owner: c.currentOwnerName || c.recommendedOwnerName || 'HELD', 'Planned QC': c.plannedQcOwnerName || '', Status: c.recommendationStatus }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Prioritization_Sheet'); XLSX.writeFile(wb, `Prioritization_Sheet_${TODAY_STR}.xlsx`);
 }
 function copyPrioritizationText() {
@@ -3798,7 +3858,7 @@ function renderWorkbench(el) {
                     ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-violet-50 text-violet-700 border border-violet-200">QC</span>`
                     : `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">DE</span>`;
                   const ownerCell = c.alreadyAssigned
-                    ? `<div class="font-medium text-slate-900">${escHtml(c.currentOwnerName)}</div><div class="text-[11px] text-emerald-700">${escHtml(c.acceptanceStatus)}</div>`
+                    ? `<div class="font-medium text-slate-900">${escHtml(c.currentOwnerName)}</div><div class="text-[11px] text-emerald-700">${escHtml(c.acceptanceStatus)}</div>${c.plannedQcOwnerName && c.workflowCategory==='Data Entry' ? `<div class="text-[11px] text-indigo-600">QC later: ${escHtml(c.plannedQcOwnerName)}</div>` : ''}`
                     : c.recommendedOwnerName
                       ? `<div class="font-medium text-slate-900">${escHtml(c.recommendedOwnerName)}</div><div class="text-[11px] text-slate-500">${escHtml(c.recommendationStatus)}</div>`
                       : `<div class="font-medium text-red-700">${escHtml(c.recommendationStatus)}</div>`;
@@ -3925,7 +3985,7 @@ function renderDedicatedView(el) {
 }
 function renderDedicatedTableOnly() { const list = getFilteredDedicatedCases(); const cnt = document.getElementById('dedMatchCount'); if (cnt) cnt.textContent = list.length; const cont = document.getElementById('dedTableContainer'); if (cont) cont.innerHTML = buildDedicatedTableHTML(list); }
 function buildDedicatedTableHTML(list) {
-  return `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Case ID</th><th class="px-3.5 py-2.5">Study ID</th><th class="px-3.5 py-2.5">Product</th><th class="px-3.5 py-2.5">Priority</th><th class="px-3.5 py-2.5">Causality</th><th class="px-3.5 py-2.5">Category</th><th class="px-3.5 py-2.5">Due (Reg/KPI)</th><th class="px-3.5 py-2.5">Owner</th></tr></thead><tbody class="divide-y divide-slate-100">${list.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline">${escHtml(c.caseId)}</button></td><td class="px-3.5 py-2.5 font-mono text-[11px]">${escHtml(c.studyId||'—')}</td><td class="px-3.5 py-2.5">${escHtml(c.product||'—')}</td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)}</td><td class="px-3.5 py-2.5">${escHtml(c.causality||'(blank)')}</td><td class="px-3.5 py-2.5">${escHtml(c.tag||'—')}</td><td class="px-3.5 py-2.5 tabular-nums text-[11px]">${c.regDueDate||'—'} / ${c.kpiDueDate||'—'}</td><td class="px-3.5 py-2.5 font-medium">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}</td></tr>`).join('')}${!list.length?'<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">No matching cases.</td></tr>':''}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Case ID</th><th class="px-3.5 py-2.5">Study ID</th><th class="px-3.5 py-2.5">Product</th><th class="px-3.5 py-2.5">Priority</th><th class="px-3.5 py-2.5">Causality</th><th class="px-3.5 py-2.5">Category</th><th class="px-3.5 py-2.5">Due (Reg/KPI)</th><th class="px-3.5 py-2.5">Owner</th></tr></thead><tbody class="divide-y divide-slate-100">${list.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline">${escHtml(c.caseId)}</button></td><td class="px-3.5 py-2.5 font-mono text-[11px]">${escHtml(c.studyId||'—')}</td><td class="px-3.5 py-2.5">${escHtml(c.product||'—')}</td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)}</td><td class="px-3.5 py-2.5">${escHtml(c.causality||'(blank)')}</td><td class="px-3.5 py-2.5">${escHtml(c.tag||'—')}</td><td class="px-3.5 py-2.5 tabular-nums text-[11px]">${c.regDueDate||'—'} / ${c.kpiDueDate||'—'}</td><td class="px-3.5 py-2.5 font-medium">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}${c.plannedQcOwnerName && c.workflowCategory==='Data Entry' ? `<div class="text-[11px] text-indigo-600 font-normal">QC later: ${escHtml(c.plannedQcOwnerName)}</div>` : ''}</td></tr>`).join('')}${!list.length?'<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">No matching cases.</td></tr>':''}</tbody></table></div>`;
 }
 
 function renderCaseDetail(el) {
@@ -3941,7 +4001,7 @@ function renderCaseDetail(el) {
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
         <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Source Attributes</div><div class="grid grid-cols-2 gap-y-1.5"><span class="text-slate-500">Case ID</span><span class="font-mono font-medium">${escHtml(c.caseId)}</span><span class="text-slate-500">Study ID</span><span class="font-mono">${escHtml(c.studyId||'Missing')}</span><span class="text-slate-500">Product</span><span>${escHtml(c.product||'—')}</span><span class="text-slate-500">Report Type</span><span>${escHtml(c.reportType||'—')}</span><span class="text-slate-500">Clinical Class</span><span>${escHtml(c.clinicalClass||'(blank)')}</span><span class="text-slate-500">Workflow</span><span>${escHtml(c.workflowState||'—')}</span><span class="text-slate-500">E2B Partner</span><span>${escHtml(c.e2bPartner||c.e2bCompanyRef||'—')}</span><span class="text-slate-500">Causality</span><span>${escHtml(c.causality||'(blank)')}</span></div></div>
-        <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2.5"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Priority & Reportability</div><div class="flex items-center gap-2">${priorityBadge(c.priority,c.tieBreakRank)} ${dueBadge(c.dueRiskLabel,c.dueRiskTone)} <span class="text-slate-500">${fmtCases(c.weight)}</span></div><div class="text-slate-600"><span class="text-slate-400">Triggers:</span> ${escHtml(c.triggers.join(', '))}</div><div class="flex justify-between pt-1 border-t border-slate-100"><span class="text-slate-500">Reportability Confidence</span><strong class="text-slate-900">${c.confidence}</strong></div><div class="flex justify-between"><span class="text-slate-500">Owner / Recommended</span><strong class="text-slate-900">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}</strong></div></div>
+        <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2.5"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Priority & Reportability</div><div class="flex items-center gap-2">${priorityBadge(c.priority,c.tieBreakRank)} ${dueBadge(c.dueRiskLabel,c.dueRiskTone)} <span class="text-slate-500">${fmtCases(c.weight)}</span></div><div class="text-slate-600"><span class="text-slate-400">Triggers:</span> ${escHtml(c.triggers.join(', '))}</div><div class="flex justify-between pt-1 border-t border-slate-100"><span class="text-slate-500">Reportability Confidence</span><strong class="text-slate-900">${c.confidence}</strong></div><div class="flex justify-between"><span class="text-slate-500">Owner / Recommended</span><strong class="text-slate-900">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}</strong></div>${c.workflowCategory==='Data Entry' ? `<div class="flex justify-between"><span class="text-slate-500">Planned QC (after DE)</span><strong class="text-indigo-700">${escHtml(c.plannedQcOwnerName || c.qcPlanNote || 'Not planned')}</strong></div>` : ''}</div>
         <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Assignment History</div>${(raw.history||[]).length?`<div class="space-y-2 max-h-40 overflow-y-auto">${raw.history.map(h=>`<div class="border-l-2 border-slate-300 pl-2.5"><div class="font-medium text-slate-900">${escHtml(h.event)} → ${escHtml(h.owner)}</div><div class="text-[11px] text-slate-400">${h.ts.slice(0,19).replace('T',' ')} • ${escHtml(h.by)}</div></div>`).join('')}</div>`:`<div class="text-slate-400 py-6 text-center">No manual actions yet.</div>`}</div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 p-4"><div class="text-xs font-semibold text-slate-900 mb-3">Step 2.1 – 2.6 Filter Evaluation</div><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">${(c.filterChecks||[]).map(ch=>`<div class="p-3 rounded-lg border ${ch.pass?'border-slate-200 bg-slate-50/50':'border-red-200 bg-red-50/40'}"><div class="flex items-center justify-between"><span class="font-medium text-slate-800">${ch.step} ${escHtml(ch.field)}</span><span class="text-[10px] font-semibold uppercase ${ch.pass?'text-emerald-700':'text-red-700'}">${ch.pass?'Pass':'Fail'}</span></div><div class="font-mono text-[11px] text-slate-600 mt-1">${escHtml(ch.value)}</div></div>`).join('')}</div></div>
