@@ -1133,8 +1133,14 @@ function parseMasterSheet(sheet, fileName) {
   if (rows.length < 2) return 0;
   const hMap = {};
   rows[0].forEach((h, idx) => { const k = String(h || '').trim().toLowerCase().replace(/\s+/g, ' '); if (k && !(k in hMap)) hMap[k] = idx; });
+  const hKeys = Object.keys(hMap);
   const getVal = (row, cands, fb) => {
     for (const c of cands) { const i = hMap[c.toLowerCase()]; if (i !== undefined && row[i] !== undefined) return row[i]; }
+    for (const c of cands) {
+      const low = c.toLowerCase();
+      const k = hKeys.find(hk => hk.includes(low));
+      if (k !== undefined && row[hMap[k]] !== undefined) return row[hMap[k]];
+    }
     return fb !== undefined ? row[fb] : '';
   };
 
