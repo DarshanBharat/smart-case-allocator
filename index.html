@@ -468,9 +468,13 @@
         </div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-        <span class="text-[11px] text-slate-500">Long lists are automatically copied to clipboard if needed for Outlook.</span>
-        <div class="flex items-center gap-2">
-          <button onclick="copyEmailTemplate()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Copy Email</button>
+        <span class="text-[11px] text-slate-500">Use <strong>Outlook Draft (.eml)</strong> to open Outlook with the Excel already attached.</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="copyEmailTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Copy</button>
+          <button onclick="downloadOutlookEmlWithExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-medium">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+            Outlook Draft (.eml + Excel)
+          </button>
           <button onclick="launchOutlookMailto()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
             Open in Outlook
@@ -1778,25 +1782,55 @@ function getAssignedCasesForAssoc(empId) {
 
 function buildAssociateEmailBody(a, cases, triggerLabel) {
   const firstName = (a.name || 'Team').replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ')[0];
-  const p1 = cases.filter(c => c.priority === 'P1').length;
-  const p2 = cases.filter(c => c.priority === 'P2').length;
-  const p3 = cases.filter(c => c.priority === 'P3').length;
   const lines = [
     `Hi ${firstName},`,
     ``,
-    `Please find your case allocation for ${TODAY_STR} (${triggerLabel || 'Daily Run'}${state.runId ? ` | ${state.runId}` : ''}):`,
-    `• Workflow: ${a.workflowCategory}  |  Total Assigned: ${cases.length} case(s)  (P1: ${p1}, P2: ${p2}, P3: ${p3})`,
+    `Please find your case allocation for ${TODAY_STR} (${triggerLabel || 'Daily Allocation'}).`,
     ``,
-    ...cases.map((c, idx) => `${idx + 1}. ${c.caseId}  [${c.priority}]  |  ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}  |  Study: ${c.studyId || '—'}  |  Due Risk: ${c.dueRiskLabel || '—'}  |  Reg Due: ${c.regDueDate || '—'}  |  KPI Due: ${c.kpiDueDate || '—'}`),
+    ...cases.map((c, idx) => `  ${idx + 1}. ${c.caseId}  |  ${c.priority}  |  ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}  |  Study: ${c.studyId || '—'}  |  Due Risk: ${c.dueRiskLabel || '—'}  |  Reg Due: ${c.regDueDate || '—'}  |  KPI Due: ${c.kpiDueDate || '—'}`),
     ``,
-    `Please review and accept these cases in ARGUS at the earliest, prioritizing Red (P1) and Amber (P2) cases first.`,
-    `Reach out to your Team Lead (${a.teamLead || 'Pod Lead'}) if you have any access, complexity, or capacity concerns.`,
+    `Kindly review and accept your assigned cases in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.`,
+    `Please reach out if you have any access, complexity, or capacity concerns.`,
     ``,
-    `Regards,`,
-    `${a.teamLead || 'Team Lead'}`,
-    `Smart Case Allocation`
+    `Best regards,`,
+    `Clinical Trial PV Team`
   ];
   return lines.join('\n');
+}
+
+function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
+  const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
+  const targetAssocs = singleEmpId
+    ? state.associates.filter(a => a.empId === singleEmpId)
+    : state.associates.filter(a => lead === 'ALL' || a.teamLead === lead);
+
+  const rows = [];
+  for (const a of targetAssocs) {
+    const cases = getAssignedCasesForAssoc(a.empId);
+    const email = getAssocEmail(a, domainPref);
+    for (const c of cases) {
+      rows.push({
+        'Assigned Owner': a.name,
+        'Email': email,
+        'Workflow': c.mtWorkflow === 'QC' ? 'QC' : 'Data Entry',
+        'Case ID': c.caseId,
+        'Priority': c.priority || '',
+        'Study ID': c.studyId || '',
+        'Product': c.product || '',
+        'Due Risk': c.dueRiskLabel || '',
+        'Regulatory Due': c.regDueDate || '',
+        'KPI Due': c.kpiDueDate || '',
+        'Acceptance Status': c.mtStatus || 'Assigned'
+      });
+    }
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: 'No assigned cases' }]), 'Case_Allocation');
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const fname = `Case_Allocation_${TODAY_STR}_${hhmm}.xlsx`;
+  const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
+  return { wb, fname, base64, rows };
 }
 
 function openSingleAssociateOutlook(empId) {
@@ -1805,15 +1839,17 @@ function openSingleAssociateOutlook(empId) {
   const cases = getAssignedCasesForAssoc(empId);
   const trigger = document.getElementById('ctrlRunTrigger')?.value || 'Daily Allocation';
   const email = getAssocEmail(a, document.getElementById('emailDomainSelect')?.value || 'tcs');
-  const subject = `[Smart Case Allocation] ${TODAY_STR} (${trigger}) — ${cases.length} Case(s) Assigned`;
+  const subject = `Case Allocation — ${TODAY_STR} (${trigger})`;
   const body = buildAssociateEmailBody(a, cases, trigger);
+  const { wb, fname } = buildAllocationExcelForEmail('ALL', empId);
+  XLSX.writeFile(wb, fname);
   triggerMailtoUrl(email, '', subject, body);
 }
 
 function openEmailModal(leadName = 'ALL') {
   const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
   const sel = document.getElementById('emailLeadSelect');
-  sel.innerHTML = `<option value="ALL">All Team Leads (${leads.length} pods)</option>` +
+  sel.innerHTML = `<option value="ALL">All Team Leads</option>` +
     leads.map(l => `<option value="${escHtml(l)}" ${l === leadName ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
   if (leadName && leadName !== 'ALL' && leads.includes(leadName)) sel.value = leadName;
   refreshEmailTemplate();
@@ -1834,58 +1870,46 @@ function refreshEmailTemplate() {
     .filter(x => x.cases.length > 0);
 
   const emails = [...new Set(assocWithCases.map(x => getAssocEmail(x.assoc, domainPref)).filter(Boolean))];
-  const totalCases = assocWithCases.reduce((s, x) => s + x.cases.length, 0);
-  const allCases = assocWithCases.flatMap(x => x.cases);
-  const p1 = allCases.filter(c => c.priority === 'P1').length;
-  const p2 = allCases.filter(c => c.priority === 'P2').length;
-  const p3 = allCases.filter(c => c.priority === 'P3').length;
 
   document.getElementById('emailTo').value = emails.join('; ');
-  document.getElementById('emailSubject').value = `[Smart Case Allocation] ${lead === 'ALL' ? 'All Pods' : lead} — ${TODAY_STR} (${trigger}) | ${totalCases} Cases`;
+  document.getElementById('emailSubject').value = `Case Allocation — ${TODAY_STR} (${trigger})`;
 
   const chipsEl = document.getElementById('emailAssocChips');
   if (assocWithCases.length) {
     chipsEl.innerHTML = `
       <div class="text-[11px] font-medium text-slate-600">Or email an individual associate directly in Outlook:</div>
       <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
-        ${assocWithCases.map(({ assoc, cases }) => `
+        ${assocWithCases.map(({ assoc }) => `
           <button type="button" onclick="openSingleAssociateOutlook('${assoc.empId}')" class="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/60 text-[11px] text-slate-700 transition" title="${escHtml(getAssocEmail(assoc, domainPref) || 'No email')}">
             <span class="font-medium text-slate-900">${escHtml(assoc.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, ''))}</span>
-            <span class="text-slate-400">(${cases.length})</span>
           </button>
         `).join('')}
       </div>`;
   } else {
-    chipsEl.innerHTML = `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No assigned cases found for ${lead === 'ALL' ? 'any pod' : escHtml(lead)} yet. Click Run first to allocate cases.</div>`;
+    chipsEl.innerHTML = `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No assigned cases found yet. Click Run first to allocate cases.</div>`;
   }
 
   const header = [
     `Hi Team,`,
     ``,
-    `Please find the case allocation summary for ${TODAY_STR} (${trigger}${state.runId ? ` | ${state.runId}` : ''}):`,
-    `• Pod: ${lead === 'ALL' ? 'All Team Leads' : lead}`,
-    `• Associates: ${assocWithCases.length}  |  Total Assigned: ${totalCases} cases (P1: ${p1}, P2: ${p2}, P3: ${p3})`,
+    `Please find the case allocation for ${TODAY_STR} (${trigger}). The detailed Excel allocation sheet is attached for your reference.`,
     ``
   ];
 
   const sections = assocWithCases.map(({ assoc, cases }) => {
-    const aP1 = cases.filter(c => c.priority === 'P1').length;
-    const aP2 = cases.filter(c => c.priority === 'P2').length;
-    const aP3 = cases.filter(c => c.priority === 'P3').length;
     const caseLines = cases.map(c =>
-      `   - ${c.caseId} [${c.priority}] | ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'} | ${c.studyId || '—'} | ${c.dueRiskLabel || '—'} (Reg: ${c.regDueDate || '—'} / KPI: ${c.kpiDueDate || '—'})`
+      `  • ${c.caseId}  |  ${c.priority}  |  ${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}  |  Study: ${c.studyId || '—'}  |  Due Risk: ${c.dueRiskLabel || '—'}  |  Reg Due: ${c.regDueDate || '—'}  |  KPI Due: ${c.kpiDueDate || '—'}`
     );
-    return `${assoc.name} (${assoc.workflowCategory}) — ${cases.length} case(s) [P1:${aP1} P2:${aP2} P3:${aP3}]\n${caseLines.join('\n')}`;
+    return `${assoc.name} (${assoc.workflowCategory}):\n${caseLines.join('\n')}`;
   });
 
   const footer = [
     ``,
-    `Please review and accept your assigned cases in ARGUS, prioritizing Red (P1) and Amber (P2) cases first.`,
-    `Please reach out if you have any availability, access, or capacity concerns.`,
+    `Kindly review and accept your assigned cases in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.`,
+    `Please reach out if you need any support or have any questions.`,
     ``,
-    `Regards,`,
-    `${lead === 'ALL' ? getActiveTeamLead() : lead}`,
-    `Smart Case Allocation`
+    `Best regards,`,
+    `Clinical Trial PV Team`
   ];
 
   document.getElementById('emailBody').value = [...header, ...sections, ...footer].join('\n');
@@ -1899,7 +1923,7 @@ function triggerMailtoUrl(to, cc, subject, body) {
   let mailto = `mailto:${safeTo}?subject=${safeSubj}${safeCc}&body=${safeBody}`;
   if (mailto.length > 1900) {
     navigator.clipboard?.writeText(body || '');
-    const truncatedNotice = '\n\n[Full case allocation list copied to clipboard — press Ctrl+V to paste the complete list.]';
+    const truncatedNotice = '\n\n[Full allocation list copied to clipboard — press Ctrl+V to paste, and attach the downloaded Excel file.]';
     const maxBodyLen = Math.max(200, 1850 - (`mailto:${safeTo}?subject=${safeSubj}${safeCc}&body=`.length + encodeURIComponent(truncatedNotice).length));
     let shortText = '';
     for (const ch of (body || '')) {
@@ -1907,19 +1931,94 @@ function triggerMailtoUrl(to, cc, subject, body) {
       shortText += ch;
     }
     mailto = `mailto:${safeTo}?subject=${safeSubj}${safeCc}&body=${encodeURIComponent(shortText + truncatedNotice)}`;
-    showToast('Opening Outlook (full list also copied to clipboard for Ctrl+V)', 'emerald');
+    showToast('Downloaded Excel & opening Outlook (full body copied to clipboard)', 'emerald');
   } else {
-    showToast('Opening Outlook with allocation email…', 'emerald');
+    showToast('Downloaded Excel & opening Outlook…', 'emerald');
   }
   window.location.href = mailto;
 }
 
 function launchOutlookMailto() {
+  const lead = document.getElementById('emailLeadSelect')?.value || 'ALL';
   const to = document.getElementById('emailTo')?.value || '';
   const cc = document.getElementById('emailCc')?.value || '';
   const subject = document.getElementById('emailSubject')?.value || '';
   const body = document.getElementById('emailBody')?.value || '';
+  const { wb, fname } = buildAllocationExcelForEmail(lead);
+  XLSX.writeFile(wb, fname);
   triggerMailtoUrl(to, cc, subject, body);
+}
+
+function downloadOutlookEmlWithExcel() {
+  const lead = document.getElementById('emailLeadSelect')?.value || 'ALL';
+  const to = (document.getElementById('emailTo')?.value || '').replace(/;\s*/g, ', ');
+  const cc = (document.getElementById('emailCc')?.value || '').replace(/;\s*/g, ', ');
+  const subject = document.getElementById('emailSubject')?.value || '';
+  const body = document.getElementById('emailBody')?.value || '';
+  const { fname, base64, rows } = buildAllocationExcelForEmail(lead);
+  const boundary = `----=_Part_${Date.now()}`;
+  const htmlRows = rows.map(r => `
+    <tr>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Assigned Owner'])}</td>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Workflow'])}</td>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;font-weight:600;">${escHtml(r['Case ID'])}</td>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Priority'])}</td>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Study ID'])}</td>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Due Risk'])}</td>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['Regulatory Due'])}</td>
+      <td style="padding:6px 10px;border:1px solid #e2e8f0;">${escHtml(r['KPI Due'])}</td>
+    </tr>`).join('');
+  const htmlBody = `<html><body style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#1e293b;line-height:1.5;">
+    <p>Hi Team,</p>
+    <p>Please find the case allocation for <strong>${escHtml(TODAY_STR)}</strong>. The detailed Excel allocation sheet (<strong>${escHtml(fname)}</strong>) is attached for your reference.</p>
+    <table style="border-collapse:collapse;font-size:12px;width:100%;margin:12px 0;">
+      <thead><tr style="background:#f8fafc;text-align:left;">
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Assigned Owner</th>
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Workflow</th>
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Case ID</th>
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Priority</th>
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Study ID</th>
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Due Risk</th>
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">Reg Due</th>
+        <th style="padding:7px 10px;border:1px solid #e2e8f0;">KPI Due</th>
+      </tr></thead>
+      <tbody>${htmlRows}</tbody>
+    </table>
+    <p>Kindly review and accept your assigned cases in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.<br/>Please reach out if you need any support or have any questions.</p>
+    <p>Best regards,<br/>Clinical Trial PV Team</p>
+  </body></html>`;
+
+  const emlLines = [
+    `X-Unsent: 1`,
+    `To: ${to}`,
+    ...(cc ? [`Cc: ${cc}`] : []),
+    `Subject: ${subject}`,
+    `MIME-Version: 1.0`,
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    ``,
+    `--${boundary}`,
+    `Content-Type: text/html; charset="UTF-8"`,
+    `Content-Transfer-Encoding: 8bit`,
+    ``,
+    htmlBody,
+    ``,
+    `--${boundary}`,
+    `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet; name="${fname}"`,
+    `Content-Disposition: attachment; filename="${fname}"`,
+    `Content-Transfer-Encoding: base64`,
+    ``,
+    base64.replace(/(.{76})/g, '$1\r\n'),
+    ``,
+    `--${boundary}--`
+  ];
+  const blob = new Blob([emlLines.join('\r\n')], { type: 'message/rfc822' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Case_Allocation_${TODAY_STR}.eml`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`Downloaded Outlook draft (.eml) with ${fname} attached`, 'emerald');
 }
 
 function copyEmailTemplate() {
