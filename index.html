@@ -304,6 +304,13 @@
               <input id="ctrlMinTenure" type="number" step="0.5" min="0" max="15" value="2.0" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 tabular-nums">
             </div>
           </div>
+          <div>
+            <label class="block text-slate-600 mb-1">New Case Allocation Logic</label>
+            <select id="ctrlAllocMode" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+              <option value="equal">Equal Distribution — Equal P1 to Certified (fallback to hierarchy) &amp; equal P2/P3 regardless of completed count</option>
+              <option value="performance">Performance-Weighted — More completed cases = more new cases (follows certification hierarchy)</option>
+            </select>
+          </div>
         </div>
 
         <!-- Section C: Editable Step 2.1 - 2.6 Filters -->
@@ -593,6 +600,7 @@ function normalizeStatus(s) {
 const state = {
   activeView: 'dashboard',
   targetWorkflow: 'ALL',
+  allocationMode: 'equal',
   workloadWfFilter: 'ALL',
   podLeadFilter: 'ALL',
   selectedCaseId: null,
@@ -713,6 +721,7 @@ function saveSession() {
     worklistFileName: state.worklistFileName,
     trackerFileName: state.trackerFileName,
     targetWorkflow: state.targetWorkflow,
+    allocationMode: state.allocationMode,
     activeView: state.activeView,
     targets: state.targets,
     rules: state.rules,
@@ -748,6 +757,7 @@ async function restoreSession() {
     state.worklistFileName = p.worklistFileName || '';
     state.trackerFileName = p.trackerFileName || '';
     state.targetWorkflow = p.targetWorkflow || 'Data Entry';
+    state.allocationMode = p.allocationMode || 'equal';
     if (p.activeView) state.activeView = p.activeView;
     if (p.targets) state.targets = p.targets;
     if (p.rules) state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
@@ -1325,8 +1335,8 @@ function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, de
     ? (assoc.workflowCategory === 'Data Entry' || (assoc.secondaryRole || '').toLowerCase().includes('case processor'))
     : (assoc.workflowCategory === 'QC');
   const certTier = getCertTier(assoc.certStatus);
-  const certPass = roleMatches && (c.priority === 'P1' ? certTier === 1 : (certTier >= 1 && certTier <= 4));
-  checks.push({ id: 2, name: c.priority === 'P1' ? `${targetWorkflow} Certified (P1)` : `${targetWorkflow} Cert Tier`, pass: certPass, detail: `${assoc.workflowCategory} / ${assoc.certStatus || 'Blank'}` });
+  const certPass = roleMatches && (certTier >= 1 && certTier <= 4);
+  checks.push({ id: 2, name: c.priority === 'P1' ? `${targetWorkflow} Cert Tier (P1: Cert First)` : `${targetWorkflow} Cert Tier`, pass: certPass, detail: `${assoc.workflowCategory} / ${assoc.certStatus || 'Blank'}` });
 
   const dedPass = !dedicatedAssocId || assoc.empId === dedicatedAssocId;
   checks.push({ id: 3, name: 'Dedicated Mapping', pass: dedPass, detail: dedicatedAssocId ? (dedPass ? 'Matched' : 'Reserved') : 'Open' });
@@ -1410,9 +1420,17 @@ function computeProposedWorkloadMap() {
   return map;
 }
 
-function compareEligibleCandidates(a, b) {
+function compareEligibleCandidates(a, b, isP1 = false) {
   const tA = a.certTier || 99, tB = b.certTier || 99;
   if (tA !== tB) return tA - tB;
+  if (state.allocationMode === 'performance') {
+    const cA = a.completedCount || 0, cB = b.completedCount || 0;
+    if (cA !== cB) return cB - cA;
+  }
+  if (isP1) {
+    const pA = a.p1Count || 0, pB = b.p1Count || 0;
+    if (pA !== pB) return pA - pB;
+  }
   if (Math.abs(a.utilBefore - b.utilBefore) > 0.01) return a.utilBefore - b.utilBefore;
   if (Math.abs(b.remCap - a.remCap) > 0.01) return b.remCap - a.remCap;
   return a.openLoad - b.openLoad;
@@ -1451,20 +1469,28 @@ function runAssignmentEngine() {
 
   // Step 3 / Step 7 Reconciliation: if a tracked case moved to a new workflow stage in today's ARGUS Worklist (e.g. DE -> QC),
   // release its old tracker entry so the previous owner regains capacity immediately before today's allocation.
+  const completedMap = {};
+  state.associates.forEach(a => completedMap[a.empId] = 0);
+  for (const [, mt] of Object.entries(state.masterTracker || {})) {
+    if (mt.completed && mt.ownerId) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
+    if (mt.previousDeOwnerId) completedMap[mt.previousDeOwnerId] = (completedMap[mt.previousDeOwnerId] || 0) + 1;
+  }
   for (const raw of state.rawCases) {
     const mt = state.masterTracker[raw.caseId];
     if (!mt) continue;
     const wfLow = (raw.workflowState || '').toLowerCase();
     const currentWf = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC'
-      : wfLow.includes('intake') ? 'Intake'
       : wfLow.includes('data entry') ? 'Data Entry' : null;
     if (currentWf && mt.workflow && mt.workflow !== currentWf) {
+      if (mt.ownerId) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
       logAudit({ action: 'CASE_RELEASED', caseId: raw.caseId, oldOwner: `${mt.ownerName} (${mt.workflow})`, newOwner: `${currentWf} Queue`, reason: `Workflow advanced in ARGUS Worklist (${mt.workflow} → ${currentWf})` });
       delete state.masterTracker[raw.caseId];
     }
   }
 
   const simulatedLoad = computeActiveWorkloadMap();
+  const p1LoadMap = {};
+  state.associates.forEach(a => p1LoadMap[a.empId] = 0);
 
   for (const raw of state.rawCases) {
     const deRes = evaluateStep2Filters(raw, 'Data Entry');
@@ -1506,6 +1532,11 @@ function runAssignmentEngine() {
     inScopeList.push(evalCase);
   }
 
+  inScopeList.forEach(c => {
+    if (c.alreadyAssigned && c.priority === 'P1' && c.currentOwnerId) {
+      p1LoadMap[c.currentOwnerId] = (p1LoadMap[c.currentOwnerId] || 0) + 1;
+    }
+  });
   inScopeList.sort((a, b) => a.sortScore !== b.sortScore ? a.sortScore - b.sortScore : a.caseId.localeCompare(b.caseId));
 
   let autoAllocatedCount = 0;
@@ -1513,7 +1544,12 @@ function runAssignmentEngine() {
 
   for (const c of inScopeList) {
     const dedicatedAssocId = c.dedicatedRule ? c.dedicatedRule.associateId : null;
-    const matrix = state.associates.map(a => evaluateEligibilityForCase(c, a, c.workflowCategory, simulatedLoad, dedicatedAssocId));
+    const matrix = state.associates.map(a => {
+      const ev = evaluateEligibilityForCase(c, a, c.workflowCategory, simulatedLoad, dedicatedAssocId);
+      ev.p1Count = p1LoadMap[a.empId] || 0;
+      ev.completedCount = completedMap[a.empId] || 0;
+      return ev;
+    });
     c.eligibilityMatrix = matrix;
 
     if (c.alreadyAssigned) continue;
@@ -1533,9 +1569,10 @@ function runAssignmentEngine() {
       continue;
     }
 
-    eligiblePool.sort(compareEligibleCandidates);
+    eligiblePool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
 
     const w = eligiblePool[0];
+    if (c.priority === 'P1') p1LoadMap[w.associate.empId] = (p1LoadMap[w.associate.empId] || 0) + 1;
     const allocLabel = c.dedicatedRule ? 'Auto-Allocated (Dedicated)' : 'Auto-Allocated';
     c.recommendedOwnerId = w.associate.empId;
     c.recommendedOwnerName = w.associate.name;
@@ -2264,6 +2301,7 @@ function openRulesModal() {
   document.getElementById('ruleAllowE2B').value = r.allowE2BRefs.join(', ');
   document.getElementById('ruleAhtDE').value = state.targets['Data Entry']?.aht || 70;
   document.getElementById('ruleAhtQC').value = state.targets['QC']?.aht || 34;
+  if (document.getElementById('ctrlAllocMode')) document.getElementById('ctrlAllocMode').value = state.allocationMode || 'equal';
   previewRuleTargets();
   document.getElementById('rulesModal').classList.remove('hidden');
 }
@@ -2280,13 +2318,15 @@ function closeRulesModal() { document.getElementById('rulesModal').classList.add
 function toggleWeightedModeUI() {}
 function resetDefaultRules() {
   state.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  state.allocationMode = 'equal';
   state.targets['Data Entry'] = { target450: 6.43, target480: 6.86, aht: 70 };
   state.targets['QC'] = { target450: 13.0, target480: 14.0, aht: 34 };
   openRulesModal();
-  showToast('Restored default rules & timings (DE 70m, QC 34m).', 'slate');
+  showToast('Restored default settings & timings (DE 70m, QC 34m).', 'slate');
 }
 function saveRulesAndApply() {
   const splitCsv = id => document.getElementById(id).value.split(',').map(s => s.trim()).filter(Boolean);
+  state.allocationMode = document.getElementById('ctrlAllocMode')?.value || 'equal';
   state.rules = {
     weightedMode: false,
     weights: JSON.parse(JSON.stringify(DEFAULT_RULES.weights)),
