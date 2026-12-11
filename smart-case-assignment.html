@@ -1879,79 +1879,45 @@ function downloadAllLeadsSummaryExcel() {
   const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
   const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
   const wb = XLSX.utils.book_new();
-  const usedNames = new Set(['summary']);
-  const summaryRows = [];
-  const leadSheets = [];
+  const usedNames = new Set();
 
   for (const lead of leads) {
     const members = state.associates.filter(a => a.teamLead === lead);
-    const activeCert = members.filter(a => getCertTier(a.certStatus) <= 4 && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
-    const cap = activeCert.reduce((s, a) => s + getProratedCapacity(a), 0);
-    let allocated = 0, totalCases = 0, p1 = 0, p2 = 0, p3 = 0;
-    const rows = [];
-
-    for (const a of members) {
+    const rows = members.map(a => {
       const cases = getAssignedCasesForAssoc(a.empId);
-      if (cases.length > 0) allocated++;
-      const email = getAssocEmail(a, domainPref);
-      for (const c of cases) {
-        totalCases++;
-        if (c.priority === 'P1') p1++;
-        else if (c.priority === 'P2') p2++;
-        else p3++;
-        rows.push({
-          'Associate Name': a.name,
-          'Email': email,
-          'Workflow': c.mtWorkflow === 'QC' ? 'QC' : 'Data Entry',
-          'Case ID': c.caseId,
-          'Priority': c.priority || '',
-          'Study ID': c.studyId || '',
-          'Product': c.product || '',
-          'Due Risk': c.dueRiskLabel || '',
-          'Regulatory Due': c.regDueDate || '',
-          'KPI Due': c.kpiDueDate || '',
-          'Acceptance Status': c.mtStatus || 'Assigned'
-        });
-      }
-    }
-
-    summaryRows.push({
-      'Team Lead': lead,
-      'Allocated / Total Associates': `${allocated} / ${members.length}`,
-      'Team Daily Case Capacity': Math.floor(cap),
-      'Team Assigned Cases': totalCases,
-      'Team Utilization %': cap > 0 ? Math.round((totalCases / cap) * 100) : 0,
-      'P1 Critical': p1,
-      'P2 Medium': p2,
-      'P3 Standard': p3
+      const cap = getProratedCapacity(a);
+      const p1 = cases.filter(c => c.priority === 'P1').length;
+      const p2 = cases.filter(c => c.priority === 'P2').length;
+      const p3 = cases.filter(c => c.priority === 'P3').length;
+      const util = cap > 0 ? Math.round((cases.length / cap) * 100) : 0;
+      return {
+        'Associate Name': a.name,
+        'Employee #': a.empId,
+        'Email': getAssocEmail(a, domainPref),
+        'Workflow': a.workflowCategory,
+        'Certification': a.certStatus || '',
+        'Status': a.unplannedLeave ? 'Unplanned Leave' : a.status,
+        'Daily Case Capacity': Math.floor(cap),
+        'Assigned Cases': cases.length,
+        'P1': p1,
+        'P2': p2,
+        'P3': p3,
+        'Utilization %': util,
+        'Assigned Case IDs': cases.map(c => `${c.caseId} (${c.priority})`).join(', ')
+      };
     });
-    leadSheets.push({ sheetName: sanitizeSheetName(lead, usedNames), rows: rows.length ? rows : [{ Info: `No assigned cases for ${lead}` }] });
+    const sheetName = sanitizeSheetName(lead, usedNames);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: `No associates under ${lead}` }]), sheetName);
   }
 
-  if (summaryRows.length > 1) {
-    const totCap = summaryRows.reduce((s, r) => s + r['Team Daily Case Capacity'], 0);
-    const totCases = summaryRows.reduce((s, r) => s + r['Team Assigned Cases'], 0);
-    summaryRows.push({
-      'Team Lead': 'TOTAL',
-      'Allocated / Total Associates': '',
-      'Team Daily Case Capacity': totCap,
-      'Team Assigned Cases': totCases,
-      'Team Utilization %': totCap > 0 ? Math.round((totCases / totCap) * 100) : 0,
-      'P1 Critical': summaryRows.reduce((s, r) => s + r['P1 Critical'], 0),
-      'P2 Medium': summaryRows.reduce((s, r) => s + r['P2 Medium'], 0),
-      'P3 Standard': summaryRows.reduce((s, r) => s + r['P3 Standard'], 0)
-    });
-  }
-
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows.length ? summaryRows : [{ Info: 'No Team Leads loaded' }]), 'Summary');
-  for (const ls of leadSheets) {
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ls.rows), ls.sheetName);
+  if (!leads.length) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ Info: 'No Team Leads loaded' }]), 'Team_Leads');
   }
   const now = new Date();
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   const fname = `Team_Lead_Allocation_${TODAY_STR}_${hhmm}.xlsx`;
   XLSX.writeFile(wb, fname);
-  showToast(`Downloaded ${fname} (${1 + leadSheets.length} sheets)`, 'emerald');
+  showToast(`Downloaded ${fname} (${leads.length} Team Lead sheets)`, 'emerald');
 }
 
 function getLeadEmail(leadName, domainPref = 'tcs') {
