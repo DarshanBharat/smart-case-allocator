@@ -3070,6 +3070,19 @@ function renderD3WorkloadChart(containerId, items) {
       .on('click', (ev, d) => { state.capFilter.search = d.fullName; setView('capacity'); })
       .on('mousemove', (ev, d) => showD3Tip(ev, tipHtml(d)))
       .on('mouseleave', hideD3Tip);
+    svg.selectAll(`text.seg-lbl-${s.key}`).data(items).join('text')
+      .attr('x', d => (x(s.start(d)) + x(s.end(d))) / 2)
+      .attr('y', d => y(d.name) + y.bandwidth() / 2 + 3.2)
+      .attr('text-anchor', 'middle')
+      .attr('fill', '#ffffff')
+      .attr('font-size', '9px')
+      .attr('font-weight', '700')
+      .style('pointer-events', 'none')
+      .text(d => {
+        const cnt = d[s.key] || 0;
+        const w = x(s.end(d)) - x(s.start(d));
+        return cnt > 0 && w >= 11 ? cnt : '';
+      });
   });
 
   svg.selectAll('text.pct').data(items).join('text')
