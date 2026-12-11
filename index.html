@@ -433,7 +433,7 @@
       <div class="p-5 space-y-3.5 text-xs overflow-y-auto">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block font-medium text-slate-700 mb-1">Team Lead Pod</label>
+            <label class="block font-medium text-slate-700 mb-1">Team Lead</label>
             <select id="emailLeadSelect" onchange="refreshEmailTemplate()" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white"></select>
           </div>
           <div>
@@ -3050,7 +3050,7 @@ function renderDashboard(el) {
         <div onclick="setView('capacity')" title="Active, approved associates available across workflows (excludes Long Leave and Unplanned Leave)." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
           <div class="text-[11px] font-medium text-slate-500">Approved Associates</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${certPool.length}</div>
-          <div class="text-[11px] text-slate-400 mt-1">of ${podAssocs.length} ${state.podLeadFilter==='ALL'?'total':'in pod'}</div>
+          <div class="text-[11px] text-slate-400 mt-1">of ${podAssocs.length} ${state.podLeadFilter==='ALL'?'total':'under lead'}</div>
         </div>
         <div title="Pool capacity utilization across approved associates." class="bg-white rounded-xl border border-slate-200/80 p-4">
           <div class="text-[11px] font-medium text-slate-500">${totalProp > 0 ? 'Projected Utilization' : 'Pool Utilization'}</div>
@@ -3105,7 +3105,7 @@ function renderDashboard(el) {
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2">
               <h3 class="text-xs font-semibold text-slate-900">Associate Workload Balance${state.podLeadFilter!=='ALL'?` (${escHtml(state.podLeadFilter)})`:''}</h3>
-              ${state.podLeadFilter!=='ALL' ? `<button onclick="state.podLeadFilter='ALL'; renderAll()" class="text-[10.5px] text-slate-600 hover:text-slate-900 hover:underline font-medium">Clear pod ×</button>` : ''}
+              ${state.podLeadFilter!=='ALL' ? `<button onclick="state.podLeadFilter='ALL'; renderAll()" class="text-[10.5px] text-slate-600 hover:text-slate-900 hover:underline font-medium">Clear filter ×</button>` : ''}
             </div>
             <div class="flex items-center gap-2.5 text-[10.5px] text-slate-500">
               <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200/80" title="Filter workload chart by workflow">
@@ -3113,8 +3113,6 @@ function renderDashboard(el) {
                 <button onclick="state.workloadWfFilter='Data Entry'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>DE</button>
                 <button onclick="state.workloadWfFilter='QC'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
               </div>
-              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-blue-600"></span>DE</span>
-              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-violet-600"></span>QC</span>
             </div>
           </div>
           <div id="d3WorkloadChart"></div>
@@ -3123,8 +3121,8 @@ function renderDashboard(el) {
         <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col">
           <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
             <div>
-              <h3 class="text-xs font-semibold text-slate-900">Team Lead Pod Summary</h3>
-              <span class="text-[11px] text-slate-400">Click pod to filter</span>
+              <h3 class="text-xs font-semibold text-slate-900">Team Lead Summary</h3>
+              <span class="text-[11px] text-slate-400">Click row to filter</span>
             </div>
             <button onclick="openEmailModal(state.podLeadFilter)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition shrink-0">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
@@ -3147,7 +3145,7 @@ function renderDashboard(el) {
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
                     <td class="px-3 py-2.5 text-right"><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
                   </tr>
-                `).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view pod summary.</td></tr>`}
+                `).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view team lead summary.</td></tr>`}
               </tbody>
             </table>
           </div>
