@@ -642,8 +642,6 @@ const state = {
   auditLog: [],
   selectedWorkbenchIds: new Set(),
   selectedReassignIds: new Set(),
-  selectedReleaseIds: new Set(),
-  releaseFilter: { search: '', owner: 'ALL' },
   reassignOwnerId: '',
   reassignTrigger: 'Unplanned Leave',
   lastNotificationPreview: null,
@@ -802,7 +800,6 @@ const VIEW_TO_PAGE = {
   dedicated: { page: 'dashboard', section: 'sec-workbench' },
   prioritization: { page: 'dashboard', section: 'sec-workbench' },
   capacity: { page: 'dashboard', section: 'sec-capacity' },
-  summary: { page: 'dashboard', section: 'sec-summary' },
   reassignment: { page: 'dashboard', section: 'sec-workbench' },
   governance: { page: 'governance', section: null },
   exceptions: { page: 'governance', section: 'sec-exceptions' },
@@ -1065,6 +1062,39 @@ function parseVolumeSheet(sheet) {
   }
 }
 
+function normalizePersonTokens(str) {
+  const base = String(str || '').split('_')[0].replace(/^(ms\.?|mr\.?|mrs\.?|dr\.?|miss|shri|smt\.?)\s+/i, '');
+  return base.toLowerCase().replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+}
+
+function findAssociateByOwnerRef(ownerId, ownerName) {
+  const rawId = cleanStr(ownerId), rawName = cleanStr(ownerName);
+  if (rawId) {
+    const byId = state.associates.find(a => a.empId.toLowerCase() === rawId.toLowerCase());
+    if (byId) return byId;
+  }
+  const nameCand = rawName || rawId;
+  if (!nameCand) return null;
+  const exact = state.associates.find(a => a.name.toLowerCase() === nameCand.toLowerCase());
+  if (exact) return exact;
+  const base = nameCand.split('_')[0].trim().toLowerCase();
+  const byBase = state.associates.find(a => a.name.toLowerCase() === base);
+  if (byBase) return byBase;
+  const ot = normalizePersonTokens(nameCand);
+  if (!ot.length) return null;
+  const otKey = ot.join(' ');
+  const exactTok = state.associates.find(a => normalizePersonTokens(a.name).join(' ') === otKey);
+  if (exactTok) return exactTok;
+  if (ot.length >= 2) {
+    const flMatches = state.associates.filter(a => {
+      const at = normalizePersonTokens(a.name);
+      return at.length >= 2 && at[0] === ot[0] && at[at.length - 1] === ot[ot.length - 1];
+    });
+    if (flMatches.length === 1) return flMatches[0];
+  }
+  return null;
+}
+
 function parseMasterTrackerSheet(sheet, fileName) {
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   if (!rows.length || !rows[0].length) return -1;
@@ -1086,6 +1116,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iCompAt = findCol(['completed at'], -1);
   const iRunId = findCol(['run id'], -1);
   const iRunTrigger = findCol(['run time', 'run schedule', 'schedule', 'trigger'], -1);
+  const iPrevOwner = findCol(['previous owner', 'de owner'], -1);
   const iTs = findCol(['assigned at', 'timestamp', 'date'], 4);
 
   let count = 0;
@@ -1095,12 +1126,9 @@ function parseMasterTrackerSheet(sheet, fileName) {
     if (!cid) continue;
     const rawOwner = cleanStr(r[iOwner]);
     const rawOwnerId = iOwnerId >= 0 ? cleanStr(r[iOwnerId]) : '';
-    const ownerLookup = (rawOwnerId || rawOwner).split('_')[0].trim().toLowerCase();
-    const assoc = state.associates.find(a =>
-      (rawOwnerId && a.empId.toLowerCase() === rawOwnerId.toLowerCase()) ||
-      (rawOwner && a.name.toLowerCase() === rawOwner.toLowerCase()) ||
-      (ownerLookup && a.name.toLowerCase() === ownerLookup)
-    );
+    const assoc = findAssociateByOwnerRef(rawOwnerId, rawOwner);
+    const prevOwnerStr = iPrevOwner >= 0 ? cleanStr(r[iPrevOwner]) : '';
+    const prevAssoc = prevOwnerStr ? findAssociateByOwnerRef('', prevOwnerStr) : null;
     const wfStr = cleanStr(r[iWf]).toLowerCase();
     const wfCat = (wfStr.includes('qc') || wfStr.includes('quality')) ? 'QC' : 'Data Entry';
     const accStatus = cleanStr(r[iStatus]) || 'Tracked';
@@ -1120,6 +1148,8 @@ function parseMasterTrackerSheet(sheet, fileName) {
       completedAt: iCompAt >= 0 ? cleanStr(r[iCompAt]) : '',
       runId: iRunId >= 0 ? cleanStr(r[iRunId]) : '',
       runTrigger: iRunTrigger >= 0 ? cleanStr(r[iRunTrigger]) : '',
+      previousDeOwnerName: prevAssoc ? prevAssoc.name : prevOwnerStr,
+      previousDeOwnerId: prevAssoc ? prevAssoc.empId : '',
       fromTrackerFile: true
     };
     count++;
@@ -1234,6 +1264,15 @@ function computeCaseWeight(c) {
   return Number(Math.max(0.25, w).toFixed(2));
 }
 
+function getEffectiveCaseLoadForAssoc(c, assoc, caseWf) {
+  const baseWeight = computeCaseWeight(c);
+  if (!assoc || !caseWf || !assoc.workflowCategory || assoc.workflowCategory === caseWf) return baseWeight;
+  const caseAht = (state.targets[caseWf] && state.targets[caseWf].aht) || (caseWf === 'QC' ? 34 : 70);
+  const assocAht = (state.targets[assoc.workflowCategory] && state.targets[assoc.workflowCategory].aht) || (assoc.workflowCategory === 'QC' ? 34 : 70);
+  if (assocAht <= 0) return baseWeight;
+  return Number((baseWeight * (caseAht / assocAht)).toFixed(2));
+}
+
 function evaluateStep2Filters(c, targetWorkflow) {
   const checks = [];
   let inScope = true, firstExclusionReason = '';
@@ -1342,6 +1381,7 @@ function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, de
   const cap = getProratedCapacity(assoc);
   const openLoad = currentLoadMap[assoc.empId] || 0;
   const remCap = Number(Math.max(0, cap - openLoad).toFixed(2));
+  const effWeight = getEffectiveCaseLoadForAssoc(c, assoc, targetWorkflow);
   const minTenureP1 = getMinTenureP1();
 
   const lwdDays = assoc.lwd ? daysDiff(assoc.lwd) : null;
@@ -1361,20 +1401,32 @@ function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, de
   const availPass = !assoc.unplannedLeave && assoc.status !== 'Long Leave' && assoc.availableMinutes > 0;
   checks.push({ id: 4, name: 'Availability', pass: availPass, detail: assoc.unplannedLeave ? 'Unplanned Leave' : `${assoc.availableMinutes}m` });
 
-  const capPass = remCap >= Math.min(c.weight, 0.5);
+  const capPass = remCap >= Math.min(effWeight, 0.5);
   checks.push({ id: 5, name: 'Remaining Capacity', pass: capPass, detail: `${remCap.toFixed(2)} cases left` });
 
   const needsSenior = c.priority === 'P1' || c.complexProtocol;
   const tenurePass = !needsSenior || assoc.tenure >= minTenureP1;
   checks.push({ id: 6, name: 'Tenure / Proficiency', pass: tenurePass, detail: `${assoc.tenure.toFixed(1)}y${needsSenior ? ` (min ${minTenureP1}y)` : ''}` });
 
-  const restrictPass = !assoc.restricted;
-  checks.push({ id: 7, name: 'No Restriction', pass: restrictPass, detail: assoc.restricted ? (assoc.restrictionNote || 'Restricted') : 'Clear' });
+  let isSameAsDeOwner = false;
+  if (targetWorkflow === 'QC' && (c.previousDeOwnerId || c.previousDeOwnerName)) {
+    if (c.previousDeOwnerId && assoc.empId === c.previousDeOwnerId) {
+      isSameAsDeOwner = true;
+    } else {
+      const matchedDe = findAssociateByOwnerRef(c.previousDeOwnerId, c.previousDeOwnerName);
+      if (matchedDe && matchedDe.empId === assoc.empId) isSameAsDeOwner = true;
+    }
+  }
+  const restrictPass = !assoc.restricted && !isSameAsDeOwner;
+  const restrictDetail = assoc.restricted
+    ? (assoc.restrictionNote || 'Restricted')
+    : (isSameAsDeOwner ? '4-Eyes Rule: Processed DE' : 'Clear');
+  checks.push({ id: 7, name: 'No Restriction', pass: restrictPass, detail: restrictDetail });
 
   const eligible = checks.every(ch => ch.pass);
   const utilBefore = cap > 0 ? Number(((openLoad / cap) * 100).toFixed(1)) : 999;
-  const utilAfter = cap > 0 ? Number((((openLoad + c.weight) / cap) * 100).toFixed(1)) : 999;
-  return { associate: assoc, eligible, certTier, checks, failedReasons: checks.filter(ch => !ch.pass).map(ch => `${ch.name} (${ch.detail})`), cap, openLoad, remCap, utilBefore, utilAfter };
+  const utilAfter = cap > 0 ? Number((((openLoad + effWeight) / cap) * 100).toFixed(1)) : 999;
+  return { associate: assoc, eligible, certTier, checks, failedReasons: checks.filter(ch => !ch.pass).map(ch => `${ch.name} (${ch.detail})`), cap, openLoad, remCap, effWeight, utilBefore, utilAfter };
 }
 
 function findDedicatedMapping(c) {
@@ -1394,22 +1446,18 @@ function seedMasterTrackerFromCases() {
   state.masterTracker = preserved;
   for (const c of state.rawCases) {
     if (c.assignedOwnerId && !state.masterTracker[c.caseId]) {
-      const ownerBase = c.assignedOwnerId.split('_')[0].trim().toLowerCase();
-      const assoc = state.associates.find(a =>
-        a.empId === c.assignedOwnerId ||
-        a.name.toLowerCase() === c.assignedOwnerId.toLowerCase() ||
-        (ownerBase && a.name.toLowerCase() === ownerBase)
-      );
+      const assoc = findAssociateByOwnerRef(c.assignedOwnerId, c.assignedOwnerId);
       const wfLow = (c.workflowState || '').toLowerCase();
-      const wfCat = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC'
-        : wfLow.includes('intake') ? 'Intake' : 'Data Entry';
+      const wfCat = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC' : 'Data Entry';
       state.masterTracker[c.caseId] = {
         ownerId: assoc ? assoc.empId : c.assignedOwnerId,
         ownerName: assoc ? assoc.name : c.assignedOwnerId.split('_')[0].trim(),
         workflow: wfCat, assignedAt: new Date().toISOString(),
         accepted: c.acceptanceStatus === 'Accepted',
         acceptanceStatus: c.acceptanceStatus || 'Accepted',
-        acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null
+        acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null,
+        previousDeOwnerId: c.previousDeOwnerId || '',
+        previousDeOwnerName: c.previousDeOwnerName || ''
       };
     }
   }
@@ -1422,7 +1470,9 @@ function computeActiveWorkloadMap(workflowFilter = null) {
     const mt = state.masterTracker[c.caseId];
     if (!mt || !mt.ownerId || mt.completed) continue;
     if (workflowFilter && workflowFilter !== 'ALL' && mt.workflow !== workflowFilter) continue;
-    map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + computeCaseWeight(c)).toFixed(2));
+    const assoc = state.associates.find(a => a.empId === mt.ownerId);
+    const effLoad = getEffectiveCaseLoadForAssoc(c, assoc, mt.workflow);
+    map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + effLoad).toFixed(2));
   }
   return map;
 }
@@ -1484,8 +1534,30 @@ function runAssignmentEngine() {
     }
   });
 
-  // Step 3 / Step 7 Reconciliation: if a tracked case moved to a new workflow stage in today's ARGUS Worklist (e.g. DE -> QC),
-  // release its old tracker entry so the previous owner regains capacity immediately before today's allocation.
+  // Step 3 / Step 7 Reconciliation:
+  // 1) Auto-close tracked cases that disappeared from the latest ARGUS Worklist (e.g. closed after QC) and reopen if they reappear.
+  const nowIso = new Date().toISOString();
+  if (state.rawCases.length > 0) {
+    const activeWorklistIds = new Set(state.rawCases.map(c => c.caseId));
+    for (const [cid, mt] of Object.entries(state.masterTracker || {})) {
+      if (!mt) continue;
+      if (!activeWorklistIds.has(cid) && !mt.completed) {
+        mt.completed = true;
+        mt.autoClosedInArgus = true;
+        mt.completionStatus = 'Completed (Closed in ARGUS)';
+        mt.completedAt = mt.completedAt || nowIso;
+        logAudit({ action: 'AUTO_COMPLETED', caseId: cid, oldOwner: mt.ownerName || mt.ownerId || '—', newOwner: 'Closed in ARGUS', reason: `Case removed from ARGUS Worklist (${mt.workflow || 'Active'})` });
+      } else if (activeWorklistIds.has(cid) && mt.autoClosedInArgus) {
+        mt.completed = false;
+        mt.autoClosedInArgus = false;
+        mt.completionStatus = '';
+        mt.completedAt = null;
+        logAudit({ action: 'REOPENED_ARGUS', caseId: cid, oldOwner: 'Closed in ARGUS', newOwner: mt.ownerName || mt.ownerId || 'Active', reason: 'Case reappeared in ARGUS Worklist' });
+      }
+    }
+  }
+  // 2) If a tracked case moved to a new workflow stage in today's ARGUS Worklist (e.g. DE -> QC),
+  // capture previous DE owner for 4-eyes compliance and release its old tracker entry so the DE owner regains capacity immediately.
   const completedMap = {};
   state.associates.forEach(a => completedMap[a.empId] = 0);
   for (const [, mt] of Object.entries(state.masterTracker || {})) {
@@ -1499,7 +1571,11 @@ function runAssignmentEngine() {
     const currentWf = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC'
       : wfLow.includes('data entry') ? 'Data Entry' : null;
     if (currentWf && mt.workflow && mt.workflow !== currentWf) {
-      if (mt.ownerId) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
+      if (mt.ownerId && !mt.completed) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
+      if (mt.workflow === 'Data Entry') {
+        raw.previousDeOwnerId = mt.ownerId || '';
+        raw.previousDeOwnerName = mt.ownerName || '';
+      }
       logAudit({ action: 'CASE_RELEASED', caseId: raw.caseId, oldOwner: `${mt.ownerName} (${mt.workflow})`, newOwner: `${currentWf} Queue`, reason: `Workflow advanced in ARGUS Worklist (${mt.workflow} → ${currentWf})` });
       delete state.masterTracker[raw.caseId];
     }
@@ -1525,6 +1601,8 @@ function runAssignmentEngine() {
       ...raw, workflowCategory: caseWf, weight, filterChecks: fRes.checks, ...pRes,
       alreadyAssigned: !!isDup,
       currentOwnerId: isDup ? mt.ownerId : '', currentOwnerName: isDup ? mt.ownerName : '',
+      previousDeOwnerId: raw.previousDeOwnerId || (mt && mt.previousDeOwnerId) || '',
+      previousDeOwnerName: raw.previousDeOwnerName || (mt && mt.previousDeOwnerName) || '',
       acceptanceStatus: isDup ? (mt.acceptanceStatus || 'Accepted') : 'Unassigned',
       dedicatedRule: findDedicatedMapping(raw),
       recommendedOwnerId: '', recommendedOwnerName: '',
@@ -1561,13 +1639,24 @@ function runAssignmentEngine() {
 
   for (const c of inScopeList) {
     const dedicatedAssocId = c.dedicatedRule ? c.dedicatedRule.associateId : null;
-    const matrix = state.associates.map(a => {
+    let dedicatedFallbackUsed = false;
+    let matrix = state.associates.map(a => {
       const ev = evaluateEligibilityForCase(c, a, c.workflowCategory, simulatedLoad, dedicatedAssocId);
       ev.p1Count = p1LoadMap[a.empId] || 0;
       ev.completedCount = completedMap[a.empId] || 0;
       return ev;
     });
+    if (dedicatedAssocId && !matrix.some(m => m.eligible)) {
+      dedicatedFallbackUsed = true;
+      matrix = state.associates.map(a => {
+        const ev = evaluateEligibilityForCase(c, a, c.workflowCategory, simulatedLoad, null);
+        ev.p1Count = p1LoadMap[a.empId] || 0;
+        ev.completedCount = completedMap[a.empId] || 0;
+        return ev;
+      });
+    }
     c.eligibilityMatrix = matrix;
+    c.dedicatedFallbackUsed = dedicatedFallbackUsed;
 
     if (c.alreadyAssigned) continue;
     if (staleHalted) { c.recommendationStatus = 'Halted (Stale)'; continue; }
@@ -1590,7 +1679,10 @@ function runAssignmentEngine() {
 
     const w = eligiblePool[0];
     if (c.priority === 'P1') p1LoadMap[w.associate.empId] = (p1LoadMap[w.associate.empId] || 0) + 1;
-    const allocLabel = c.dedicatedRule ? 'Auto-Allocated (Dedicated)' : 'Auto-Allocated';
+    const allocLabel = c.dedicatedRule
+      ? (dedicatedFallbackUsed ? 'Auto-Allocated (Dedicated Fallback)' : 'Auto-Allocated (Dedicated)')
+      : 'Auto-Allocated';
+    const appliedWeight = w.effWeight || c.weight;
     c.recommendedOwnerId = w.associate.empId;
     c.recommendedOwnerName = w.associate.name;
     c.currentOwnerId = w.associate.empId;
@@ -1599,7 +1691,7 @@ function runAssignmentEngine() {
     c.acceptanceStatus = allocLabel;
     c.recommendationStatus = allocLabel;
     c.workloadBefore = w.openLoad;
-    c.workloadAfter = Number((w.openLoad + c.weight).toFixed(2));
+    c.workloadAfter = Number((w.openLoad + appliedWeight).toFixed(2));
     c.utilBefore = w.utilBefore;
     c.utilAfter = w.utilAfter;
     simulatedLoad[w.associate.empId] = c.workloadAfter;
@@ -1614,7 +1706,9 @@ function runAssignmentEngine() {
       assignedAt: runTs,
       accepted: false,
       acceptanceStatus: allocLabel,
-      acceptedAt: null
+      acceptedAt: null,
+      previousDeOwnerId: c.previousDeOwnerId || '',
+      previousDeOwnerName: c.previousDeOwnerName || ''
     };
     const rawRef = state.rawCases.find(x => x.caseId === c.caseId);
     if (rawRef) {
@@ -2625,29 +2719,6 @@ function executeWorkbenchBulkReassign() {
   state.lastNotificationPreview = { ts, trigger: state.reassignTrigger, fromName: fromSummary, approver: getActiveTeamLead(), items: moved };
   runAssignmentEngine();
   showToast(`Reassigned ${moved.length} case${moved.length===1?'':'s'}`, 'emerald');
-}
-
-function releaseCaseToQC(caseId, silent = false) {
-  const raw = state.rawCases.find(x => x.caseId === caseId); if (!raw) return;
-  const oldOwner = state.masterTracker[caseId]?.ownerName || 'Unassigned', ts = new Date().toISOString();
-  raw.workflowState = 'Case QC_STANDARD'; raw.assignedOwnerId = ''; raw.acceptanceStatus = 'Unassigned';
-  raw.history = raw.history || []; raw.history.push({ ts, event: 'Released DE to QC', owner: 'QC Queue', by: getActiveTeamLead(), note: `Released from ${oldOwner}` });
-  delete state.masterTracker[caseId];
-  state.selectedReleaseIds.delete(caseId);
-  logAudit({ action: 'CASE_RELEASED', caseId, oldOwner: `${oldOwner} (DE)`, newOwner: 'QC Queue', reason: 'Moved from Data Entry to QC' });
-  if (!silent) {
-    runAssignmentEngine();
-    showToast(`Released ${caseId} to QC queue`, 'emerald');
-  }
-}
-
-function bulkReleaseToQC() {
-  const ids = Array.from(state.selectedReleaseIds);
-  if (!ids.length) { showToast('Select at least one case to release.', 'amber'); return; }
-  ids.forEach(cid => releaseCaseToQC(cid, true));
-  state.selectedReleaseIds.clear();
-  runAssignmentEngine();
-  showToast(`Released ${ids.length} case${ids.length === 1 ? '' : 's'} to QC queue`, 'emerald');
 }
 
 function openMissingDataModal(caseId) {
@@ -3998,85 +4069,6 @@ function renderPrioritizationView(el) {
   `;
 }
 
-function renderAssociateSummary(el) {
-  if (!hasMaster()) { renderOnboarding(el); return; }
-  const deActiveAll = state.rawCases.filter(c => state.masterTracker[c.caseId]?.workflow === 'Data Entry');
-  const relOwners = [...new Set(deActiveAll.map(c => state.masterTracker[c.caseId]?.ownerName).filter(Boolean))].sort();
-  const rf = state.releaseFilter;
-  const deActive = deActiveAll.filter(c => {
-    const ownerName = state.masterTracker[c.caseId]?.ownerName || '';
-    if (rf.owner !== 'ALL' && ownerName !== rf.owner) return false;
-    if (rf.search && !`${c.caseId} ${c.studyId || ''} ${c.product || ''} ${ownerName}`.toLowerCase().includes(rf.search.toLowerCase())) return false;
-    return true;
-  });
-
-  if (!deActiveAll.length) {
-    el.innerHTML = `<div class="bg-white rounded-xl border border-slate-200/80 p-8 text-center text-xs text-slate-400">No active Data Entry cases to release to QC.</div>`;
-    return;
-  }
-
-  el.innerHTML = `
-    <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
-          <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div class="flex items-center gap-2">
-              <span class="font-semibold text-slate-900">Case Release (Data Entry → QC)</span>
-              <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium tabular-nums">${deActive.length} of ${deActiveAll.length}</span>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <input id="relSearchInput" type="text" value="${escHtml(rf.search)}" oninput="state.releaseFilter.search=this.value; preserveFocusRender('relSearchInput', ()=>renderAssociateSummary(document.getElementById('slotSummary')||document.getElementById('mainContent')))" placeholder="Search case, study, owner..." class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 w-48">
-              <select onchange="state.releaseFilter.owner=this.value; renderAssociateSummary(document.getElementById('slotSummary')||document.getElementById('mainContent'))" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-[180px]">
-                <option value="ALL">All DE Owners</option>
-                ${relOwners.map(o => `<option value="${escHtml(o)}" ${rf.owner===o?'selected':''}>${escHtml(o)}</option>`).join('')}
-              </select>
-              <button onclick="bulkReleaseToQC()" ${state.selectedReleaseIds.size ? '' : 'disabled'} class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-medium transition">Release Selected (${state.selectedReleaseIds.size})</button>
-            </div>
-          </div>
-          <div class="overflow-x-auto max-h-80">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50/95 sticky top-0 z-10 border-b border-slate-200/80 text-[11px] font-medium text-slate-500">
-                <tr>
-                  <th class="px-3.5 py-2 w-9"><input type="checkbox" onchange="toggleSelectAllRelease(this.checked)" ${deActive.length && deActive.every(c => state.selectedReleaseIds.has(c.caseId)) ? 'checked' : ''} class="rounded border-slate-300"></th>
-                  <th class="px-3.5 py-2">Case ID & Study</th>
-                  <th class="px-3.5 py-2">Priority & Due</th>
-                  <th class="px-3.5 py-2">Current DE Owner</th>
-                  <th class="px-3.5 py-2">Status</th>
-                  <th class="px-3.5 py-2 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                ${deActive.map(c => {
-                  const mt = state.masterTracker[c.caseId];
-                  const ev = state.evaluatedCases.find(x => x.caseId === c.caseId) || evaluatePriority(c);
-                  return `<tr class="hover:bg-slate-50/80">
-                    <td class="px-3.5 py-2"><input type="checkbox" ${state.selectedReleaseIds.has(c.caseId)?'checked':''} onchange="toggleReleaseCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
-                    <td class="px-3.5 py-2"><button onclick="openCaseDrawer('${c.caseId}')" class="font-mono font-medium text-slate-900 hover:underline">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-400">${escHtml(c.studyId || '—')} • ${escHtml(c.product || '—')}</div></td>
-                    <td class="px-3.5 py-2">${priorityBadge(ev.priority, ev.tieBreakRank)} <span class="ml-1 text-[11px] text-slate-500 tabular-nums">${c.regDueDate || c.kpiDueDate || '—'}</span></td>
-                    <td class="px-3.5 py-2 font-medium text-slate-800">${escHtml(mt.ownerName)}</td>
-                    <td class="px-3.5 py-2"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px]">${escHtml(mt.acceptanceStatus || 'Active')}</span></td>
-                    <td class="px-3.5 py-2 text-right"><button onclick="releaseCaseToQC('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Release to QC →</button></td>
-                  </tr>`;
-                }).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No Data Entry cases match this filter.</td></tr>`}
-              </tbody>
-            </table>
-          </div>
-        </div>
-  `;
-}
-function toggleReleaseCase(cid, checked) { checked ? state.selectedReleaseIds.add(cid) : state.selectedReleaseIds.delete(cid); renderAssociateSummary(document.getElementById('slotSummary') || document.getElementById('mainContent')); }
-function toggleSelectAllRelease(checked) {
-  const rf = state.releaseFilter;
-  const visible = state.rawCases.filter(c => {
-    const mt = state.masterTracker[c.caseId];
-    if (!mt || mt.workflow !== 'Data Entry') return false;
-    if (rf.owner !== 'ALL' && mt.ownerName !== rf.owner) return false;
-    if (rf.search && !`${c.caseId} ${c.studyId || ''} ${c.product || ''} ${mt.ownerName}`.toLowerCase().includes(rf.search.toLowerCase())) return false;
-    return true;
-  });
-  if (checked) visible.forEach(c => state.selectedReleaseIds.add(c.caseId));
-  else visible.forEach(c => state.selectedReleaseIds.delete(c.caseId));
-  renderAssociateSummary(document.getElementById('slotSummary') || document.getElementById('mainContent'));
-}
-
 function renderAuditView(el) {
   const f = state.auditFilter, actions = [...new Set(state.auditLog.map(a => a.action))];
   const rows = state.auditLog.filter(a => (f.action === 'ALL' || a.action === f.action) && (!f.search || Object.values(a).join(' ').toLowerCase().includes(f.search.toLowerCase())));
@@ -4246,7 +4238,6 @@ function renderOverviewPage(main) {
         <button onclick="scrollToSection('sec-analytics')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Analytics & KPIs</button>
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
         <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
-        <button onclick="scrollToSection('sec-summary')" class="hidden px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Release (DE → QC)</button>
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
@@ -4260,16 +4251,11 @@ function renderOverviewPage(main) {
         ${sectionHeaderHtml('Resource Capacity & Associate Workload', '')}
         <div id="slotCapacity"></div>
       </section>
-      <section id="sec-summary" class="hidden scroll-mt-16 space-y-3">
-        ${sectionHeaderHtml('Case Release (Data Entry → QC)', 'Release completed Data Entry cases directly into the QC queue')}
-        <div id="slotSummary"></div>
-      </section>
     </div>
   `;
   renderDashboard(document.getElementById('slotDashboard'));
   if (hasWorklist()) renderWorkbench(document.getElementById('slotWorkbench'));
   renderCapacityView(document.getElementById('slotCapacity'));
-  renderAssociateSummary(document.getElementById('slotSummary'));
 }
 
 function renderGovernancePage(main) {
