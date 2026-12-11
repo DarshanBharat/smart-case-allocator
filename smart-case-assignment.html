@@ -47,9 +47,6 @@
       <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200/80">
         <div class="h-14 px-4 lg:px-6 flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <button onclick="toggleMobileNav()" class="md:hidden p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Menu">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
-            </button>
             <div class="flex items-center gap-2.5 shrink-0">
               <img src="https://www.tcs.com/content/dam/global-tcs/en/images/who-we-are/media-kit/logo-rgb-black.png" alt="TCS" class="h-6 w-auto shrink-0 object-contain" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden')" />
               <svg class="hidden h-5 w-auto shrink-0" viewBox="0 0 56 26" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TCS">
@@ -66,7 +63,6 @@
               <div class="hidden sm:block h-4 w-px bg-slate-200 shrink-0"></div>
               <div class="hidden sm:block text-[13px] font-semibold text-slate-900 leading-tight whitespace-nowrap">Smart Case Allocation</div>
             </div>
-            <nav id="topNav" class="hidden md:flex items-center gap-1 ml-2 bg-slate-100/80 p-1 rounded-lg border border-slate-200/70"></nav>
             <h1 id="pageTitle" class="sr-only">Import Workbooks</h1>
           </div>
 
@@ -124,11 +120,6 @@
           </div>
         </div>
       </header>
-
-      <!-- Mobile Nav -->
-      <div id="mobileNav" class="hidden md:hidden no-print bg-white border-b border-slate-200 px-4 py-3">
-        <div id="mobileNavLinks" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5"></div>
-      </div>
 
       <!-- Contextual Banners -->
       <div id="staleBanner" class="hidden no-print bg-amber-50 border-b border-amber-200 px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
@@ -3427,14 +3418,6 @@ function renderOnboarding(el) {
             <p class="text-xs text-slate-500 leading-relaxed">Drop your <code class="bg-slate-100 px-1 rounded text-slate-700">Master_Tracker*.xlsx</code> (or blank Day-1 template below) to reconcile prior assignments.</p>
           </div>
           <div class="pt-4 text-xs font-medium ${tDone ? 'text-emerald-700' : 'text-slate-900'}">${tDone ? `✓ ${escHtml(state.trackerFileName)} (${tCount} tracked)` : 'Select or drop .xlsx / .csv →'}</div>
-        </div>
-      </div>
-      <div class="bg-white rounded-xl border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-        <span>Need sample files or a Day-1 Master Tracker template?</span>
-        <div class="flex flex-wrap items-center gap-2">
-          <a href="./downloads/" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Open Downloads Page</a>
-          <button onclick="downloadBlankMasterTrackerTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Blank Master Tracker (.xlsx)</button>
-          <button onclick="downloadBlankWorklistTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-800 font-medium">Blank Worklist (.xlsx)</button>
         </div>
       </div>
     </div>
