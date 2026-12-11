@@ -3029,10 +3029,11 @@ function renderDashboard(el) {
   const podRollup = leads.map(lead => {
     const members = state.associates.filter(a => a.teamLead === lead);
     const activeCert = members.filter(a => getCertTier(a.certStatus) <= 4 && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
+    const allocated = members.filter(a => (allLoadMap[a.empId] || 0) > 0 || (propMap[a.empId] || 0) > 0).length;
     const cap = activeCert.reduce((s, a) => s + getProratedCapacity(a), 0);
     const load = members.reduce((s, a) => s + (allLoadMap[a.empId] || 0), 0);
     const prop = members.reduce((s, a) => s + (propMap[a.empId] || 0), 0);
-    return { lead, total: members.length, cert: activeCert.length, cap, load, prop, util: cap > 0 ? (load / cap) * 100 : 0, projUtil: cap > 0 ? ((load + prop) / cap) * 100 : 0 };
+    return { lead, total: members.length, cert: activeCert.length, allocated, cap, load, prop, util: cap > 0 ? (load / cap) * 100 : 0, projUtil: cap > 0 ? ((load + prop) / cap) * 100 : 0 };
   });
 
   el.innerHTML = `
@@ -3148,14 +3149,14 @@ function renderDashboard(el) {
           <div class="overflow-x-auto flex-1">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-50/80 border-b border-slate-100 text-[11px] text-slate-500">
-                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Approved / Total Associates</th><th class="px-4 py-2 text-right">Daily Case Capacity</th><th class="px-4 py-2 text-right">Assigned Cases</th><th class="px-4 py-2 text-right">Utilization %</th><th class="px-3 py-2 text-right">Actions</th></tr>
+                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Allocated / Total Associates</th><th class="px-4 py-2 text-right">Team Daily Case Capacity</th><th class="px-4 py-2 text-right">Team Assigned Cases</th><th class="px-4 py-2 text-right">Team Utilization %</th><th class="px-3 py-2 text-right">Actions</th></tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${podRollup.map(p => `
                   <tr onclick="state.podLeadFilter=state.podLeadFilter==='${escHtml(p.lead)}'?'ALL':'${escHtml(p.lead)}'; renderAll()"
                       class="cursor-pointer hover:bg-slate-50 ${state.podLeadFilter===p.lead?'bg-slate-100/80':''}">
                     <td class="px-4 py-2.5 font-medium text-slate-900">${escHtml(p.lead)}</td>
-                    <td class="px-4 py-2.5 text-center tabular-nums text-slate-600">${p.cert} / ${p.total}</td>
+                    <td class="px-4 py-2.5 text-center tabular-nums text-slate-600">${p.allocated} / ${p.total}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
