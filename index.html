@@ -3229,22 +3229,22 @@ function renderDashboard(el) {
 
       <!-- KPI Row -->
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div onclick="state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; state.workbenchFilter.priority='ALL'; state.workbenchFilter.dueBucket='ALL'; setView('workbench')" title="All active in-scope cases across Data Entry and QC." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
+        <div onclick="state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; state.workbenchFilter.priority='ALL'; state.workbenchFilter.dueBucket='ALL'; setView('workbench')" title="All active in-scope cases across Data Entry and QC." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition text-center">
           <div class="text-[11px] font-medium text-slate-500">In-Scope Cases</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${inScope.length}</div>
           <div class="text-[11px] text-slate-400 mt-1">${deCount} DE · ${qcCount} QC</div>
         </div>
-        <div onclick="state.workbenchFilter.priority='P1'; setView('workbench')" class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
-          <div class="text-[11px] font-medium text-slate-500 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-600"></span>P1 Critical</div>
+        <div onclick="state.workbenchFilter.priority='P1'; setView('workbench')" class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition text-center">
+          <div class="text-[11px] font-medium text-slate-500 flex items-center justify-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-600"></span>P1 Critical</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${p1}</div>
           <div class="text-[11px] text-red-600 mt-1">${overdue} overdue</div>
         </div>
-        <div onclick="setView('capacity')" title="Active, approved associates available across workflows (excludes Long Leave and Unplanned Leave)." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition">
+        <div onclick="setView('capacity')" title="Active, approved associates available across workflows (excludes Long Leave and Unplanned Leave)." class="bg-white rounded-xl border border-slate-200/80 hover:border-slate-400 p-4 cursor-pointer transition text-center">
           <div class="text-[11px] font-medium text-slate-500">Approved Associates</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${certPool.length}</div>
           <div class="text-[11px] text-slate-400 mt-1">of ${podAssocs.length} ${state.podLeadFilter==='ALL'?'total':'under lead'}</div>
         </div>
-        <div title="Pool capacity utilization across approved associates." class="bg-white rounded-xl border border-slate-200/80 p-4">
+        <div title="Pool capacity utilization across approved associates." class="bg-white rounded-xl border border-slate-200/80 p-4 text-center">
           <div class="text-[11px] font-medium text-slate-500">${totalProp > 0 ? 'Projected Utilization' : 'Pool Utilization'}</div>
           <div class="text-2xl font-semibold text-slate-900 mt-1 tabular-nums">${Math.round(Number(totalProp > 0 ? projUtil : avgUtil))}%</div>
           <div class="text-[11px] text-slate-400 mt-1 tabular-nums">${totalProp > 0 ? `${Math.floor(totalLoad)} + ${Math.floor(totalProp)} prop / ${Math.floor(totalCap)} cases` : `${Math.floor(totalLoad)} / ${Math.floor(totalCap)} cases`}</div>
