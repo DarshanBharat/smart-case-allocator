@@ -1472,20 +1472,26 @@ function needsQcReservation(c, deOwner) {
 function computeActiveWorkloadMap(workflowFilter = null) {
   const map = {};
   state.associates.forEach(a => map[a.empId] = 0);
-  const includeReserved = !workflowFilter || workflowFilter === 'ALL' || workflowFilter === 'QC';
   for (const c of state.rawCases) {
     const mt = state.masterTracker[c.caseId];
     if (!mt || !mt.ownerId || mt.completed) continue;
-    if (!workflowFilter || workflowFilter === 'ALL' || mt.workflow === workflowFilter) {
-      const assoc = state.associates.find(a => a.empId === mt.ownerId);
-      const effLoad = getEffectiveCaseLoadForAssoc(c, assoc, mt.workflow);
-      map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + effLoad).toFixed(2));
-    }
-    // Reserved future QC work for the planned QC owner (case still in Data Entry)
-    if (includeReserved && mt.workflow === 'Data Entry' && mt.plannedQcOwnerId) {
-      const qa = state.associates.find(a => a.empId === mt.plannedQcOwnerId);
-      if (qa) map[qa.empId] = Number(((map[qa.empId] || 0) + getEffectiveCaseLoadForAssoc(c, qa, 'QC')).toFixed(2));
-    }
+    if (workflowFilter && workflowFilter !== 'ALL' && mt.workflow !== workflowFilter) continue;
+    const assoc = state.associates.find(a => a.empId === mt.ownerId);
+    const effLoad = getEffectiveCaseLoadForAssoc(c, assoc, mt.workflow);
+    map[mt.ownerId] = Number(((map[mt.ownerId] || 0) + effLoad).toFixed(2));
+  }
+  return map;
+}
+
+// Planned QC work from DE cases still in Data Entry. This is ADDITIONAL to the QC associate's own
+// worklist QC cases and does NOT consume their daily capacity.
+function computeReservedQcMap() {
+  const map = {};
+  state.associates.forEach(a => map[a.empId] = 0);
+  for (const c of state.rawCases) {
+    const mt = state.masterTracker[c.caseId];
+    if (!mt || mt.completed || mt.workflow !== 'Data Entry' || !mt.plannedQcOwnerId) continue;
+    map[mt.plannedQcOwnerId] = (map[mt.plannedQcOwnerId] || 0) + 1;
   }
   return map;
 }
@@ -1680,6 +1686,10 @@ function runAssignmentEngine() {
     if ((trigger.includes('16:40') || trigger.includes('18:40')) && c.priority === 'P3') { c.recommendationStatus = 'Deferred (Due Sweep)'; continue; }
 
     const eligiblePool = matrix.filter(m => m.eligible);
+    if (!eligiblePool.length && c.workflowCategory === 'QC' && c.plannedQcOwnerId) {
+      const pm0 = matrix.find(m => m.associate.empId === c.plannedQcOwnerId && m.checks.filter(x => x.id !== 5).every(x => x.pass));
+      if (pm0) eligiblePool.push(pm0);
+    }
     if (!eligiblePool.length) {
       c.recommendationStatus = 'Held — No Eligible';
       const capFull = matrix.some(m => m.checks.filter(x => x.id !== 5).every(x => x.pass));
@@ -1694,8 +1704,9 @@ function runAssignmentEngine() {
 
     eligiblePool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
     if (c.workflowCategory === 'QC' && c.plannedQcOwnerId) {
-      const pi = eligiblePool.findIndex(m => m.associate.empId === c.plannedQcOwnerId);
-      if (pi > 0) eligiblePool.unshift(eligiblePool.splice(pi, 1)[0]);
+      // Planned DE→QC owner gets it even if at capacity (this work was pre-planned as additional)
+      const pm = matrix.find(m => m.associate.empId === c.plannedQcOwnerId && m.checks.filter(x => x.id !== 5).every(x => x.pass));
+      if (pm) { const pi = eligiblePool.indexOf(pm); if (pi >= 0) eligiblePool.splice(pi, 1); eligiblePool.unshift(pm); }
     }
 
     const w = eligiblePool[0];
@@ -1742,8 +1753,10 @@ function runAssignmentEngine() {
   }
 
   // QC pre-planning: reserve a future QC owner for every assigned DE case (except certified DE associates' P2/P3),
-  // so QC capacity is held from the start of the day and the DE associate can see who will QC the case.
+  // DE→QC work is ADDITIONAL to the QC associate's own worklist QC cases (does not use their daily capacity);
+  // the DE associate can see who will QC the case.
   if (!staleHalted) {
+    const reservedQcCount = computeReservedQcMap();
     for (const c of inScopeList) {
       if (c.workflowCategory !== 'Data Entry') continue;
       const mt = state.masterTracker[c.caseId];
@@ -1759,24 +1772,24 @@ function runAssignmentEngine() {
         if (pa && pa.status !== 'Long Leave' && pa.status !== 'Attrited' && !pa.unplannedLeave) {
           c.plannedQcOwnerId = mt.plannedQcOwnerId; c.plannedQcOwnerName = mt.plannedQcOwnerName; continue;
         }
-        if (pa) simulatedLoad[pa.empId] = Number(Math.max(0, (simulatedLoad[pa.empId] || 0) - getEffectiveCaseLoadForAssoc(c, pa, 'QC')).toFixed(2));
         mt.plannedQcOwnerId = ''; mt.plannedQcOwnerName = '';
       }
       const probe = { ...c, previousDeOwnerId: mt.ownerId, previousDeOwnerName: mt.ownerName };
       const pool = state.associates.map(a => {
         const ev = evaluateEligibilityForCase(probe, a, 'QC', simulatedLoad, null);
+        ev.reservedQc = reservedQcCount[a.empId] || 0;
         ev.p1Count = p1LoadMap[a.empId] || 0;
         ev.completedCount = completedMap[a.empId] || 0;
         return ev;
-      }).filter(m => m.eligible);
-      if (!pool.length) { c.plannedQcOwnerId = ''; c.plannedQcOwnerName = ''; c.qcPlanNote = 'No QC capacity yet — will be allocated when case reaches QC'; continue; }
-      pool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
+      }).filter(m => m.checks.filter(x => x.id !== 5).every(x => x.pass)); // capacity not required: DE→QC work is additional
+      if (!pool.length) { c.plannedQcOwnerId = ''; c.plannedQcOwnerName = ''; c.qcPlanNote = 'No eligible QC — will be allocated when case reaches QC'; continue; }
+      pool.sort((x, y) => (x.certTier - y.certTier) || (x.reservedQc - y.reservedQc) || (x.utilBefore - y.utilBefore));
       const q = pool[0];
       mt.plannedQcOwnerId = q.associate.empId;
       mt.plannedQcOwnerName = q.associate.name;
       c.plannedQcOwnerId = q.associate.empId;
       c.plannedQcOwnerName = q.associate.name;
-      simulatedLoad[q.associate.empId] = Number(((simulatedLoad[q.associate.empId] || 0) + q.effWeight).toFixed(2));
+      reservedQcCount[q.associate.empId] = (reservedQcCount[q.associate.empId] || 0) + 1;
     }
   }
 
@@ -4012,7 +4025,7 @@ function renderCaseDetail(el) {
 
 function renderCapacityView(el) {
   if (!hasMaster()) { renderOnboarding(el); return; }
-  const f = state.capFilter, loadMap = computeActiveWorkloadMap(), propMap = computeProposedWorkloadMap(), allAssocs = state.associates;
+  const f = state.capFilter, resMap = computeReservedQcMap(), loadMap = computeActiveWorkloadMap(), propMap = computeProposedWorkloadMap(), allAssocs = state.associates;
   const leads = [...new Set(allAssocs.map(a => a.teamLead))].filter(Boolean).sort();
   const certs = [...new Set(allAssocs.map(a => a.certStatus))].filter(Boolean).sort();
   const rows = allAssocs.filter(a => {
@@ -4044,7 +4057,7 @@ function renderCapacityView(el) {
           const deCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'Data Entry').length;
           const qcCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'QC').length;
           const st = a.unplannedLeave ? '<span class="text-red-700 font-medium">Unplanned Leave</span>' : a.status === 'Active' ? '<span class="text-emerald-700 font-medium">Active</span>' : a.status === 'Notice Period' ? `<span class="text-amber-700 font-medium">Notice${a.lwd?` (${a.lwd})`:''}</span>` : '<span class="text-slate-500">Long Leave</span>';
-          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.floor(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.floor(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.floor(prop)}</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.floor(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
+          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span></td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.floor(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.floor(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.floor(prop)}</span>` : ''}${(resMap[a.empId]||0) > 0 ? ` <span class="text-violet-600" title="Additional QC cases coming from Data Entry">+${resMap[a.empId]} from DE</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.floor(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
         }).join('')}</tbody>
       </table></div></div>
     </div>
