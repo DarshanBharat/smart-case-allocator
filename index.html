@@ -1390,7 +1390,7 @@ function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, de
 
   const roleMatches = targetWorkflow === 'Data Entry'
     ? (assoc.workflowCategory === 'Data Entry' || (assoc.secondaryRole || '').toLowerCase().includes('case processor'))
-    : (assoc.workflowCategory === 'QC');
+    : (assoc.workflowCategory === 'QC' || /\b(qc|quality)\b/i.test(assoc.secondaryRole || ''));
   const certTier = getCertTier(assoc.certStatus);
   const certPass = roleMatches && (certTier >= 1 && certTier <= 4);
   checks.push({ id: 2, name: c.priority === 'P1' ? `${targetWorkflow} Cert Tier (P1: Cert First)` : `${targetWorkflow} Cert Tier`, pass: certPass, detail: `${assoc.workflowCategory} / ${assoc.certStatus || 'Blank'}` });
@@ -1659,6 +1659,8 @@ function runAssignmentEngine() {
 
   let autoAllocatedCount = 0;
   const runTs = now.toISOString();
+  const pendingByWf = { 'Data Entry': 0, 'QC': 0 };
+  inScopeList.forEach(x => { if (!x.alreadyAssigned) pendingByWf[x.workflowCategory] = (pendingByWf[x.workflowCategory] || 0) + 1; });
 
   for (const c of inScopeList) {
     const dedicatedAssocId = c.dedicatedRule ? c.dedicatedRule.associateId : null;
@@ -1680,6 +1682,27 @@ function runAssignmentEngine() {
     }
     c.eligibilityMatrix = matrix;
     c.dedicatedFallbackUsed = dedicatedFallbackUsed;
+
+    // Coverage rule for dual-role associates: primary-role associates are used first; a dual-role associate
+    // takes a case outside their primary workflow only when no primary associate is eligible AND doing so
+    // would not starve their own primary workflow (their capacity is reserved for its remaining demand).
+    if (!c.alreadyAssigned) {
+      const W = c.workflowCategory;
+      const primaryAvailable = matrix.some(m => m.eligible && m.associate.workflowCategory === W);
+      for (const ev of matrix) {
+        if (!ev.eligible || ev.associate.workflowCategory === W) continue;
+        const P = ev.associate.workflowCategory;
+        if (primaryAvailable) { ev.eligible = false; ev.failedReasons.push(`Primary ${W} associates available`); continue; }
+        const othersCap = state.associates
+          .filter(a => a.empId !== ev.associate.empId && a.workflowCategory === P && getProratedCapacity(a) > 0)
+          .reduce((sum, a) => sum + Math.max(0, getProratedCapacity(a) - (simulatedLoad[a.empId] || 0)), 0);
+        const needForP = Math.max(0, (pendingByWf[P] || 0) - othersCap);
+        if (ev.remCap - ev.effWeight < Math.min(needForP, ev.remCap)) {
+          ev.eligible = false; ev.failedReasons.push(`Reserved for ${P} demand`);
+        }
+      }
+      pendingByWf[W] = Math.max(0, (pendingByWf[W] || 0) - 1);
+    }
 
     if (c.alreadyAssigned) continue;
     if (staleHalted) { c.recommendationStatus = 'Halted (Stale)'; continue; }
