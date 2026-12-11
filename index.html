@@ -304,13 +304,6 @@
               <input id="ctrlMinTenure" type="number" step="0.5" min="0" max="15" value="2.0" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 tabular-nums">
             </div>
           </div>
-          <label class="flex items-center justify-between p-3 rounded-lg border border-slate-200 bg-slate-50/70 cursor-pointer">
-            <div>
-              <div class="font-medium text-slate-800">Flag Source Report as Stale / Failed</div>
-              <div class="text-[11px] text-slate-500">Halts auto-assignment per Section 9 until a fresh report or fallback is authorized.</div>
-            </div>
-            <input id="ctrlStaleSource" type="checkbox" onchange="toggleStaleSource(this.checked)" class="rounded border-slate-300">
-          </label>
         </div>
 
         <!-- Section C: Editable Step 2.1 - 2.6 Filters -->
@@ -1874,9 +1867,118 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
   }
   const now = new Date();
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-  const fname = `Case_Allocation_${TODAY_STR}_${hhmm}.xlsx`;
+  const leadSlug = (!singleEmpId && lead && lead !== 'ALL')
+    ? '_' + lead.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24)
+    : '';
+  const fname = `Case_Allocation${leadSlug}_${TODAY_STR}_${hhmm}.xlsx`;
   const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
   return { wb, fname, base64, rows: allRows, summaryRows, personSheets };
+}
+
+function downloadAllLeadsSummaryExcel() {
+  const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
+  const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
+  const wb = XLSX.utils.book_new();
+  const usedNames = new Set(['summary']);
+  const summaryRows = [];
+  const leadSheets = [];
+
+  for (const lead of leads) {
+    const members = state.associates.filter(a => a.teamLead === lead);
+    const activeCert = members.filter(a => getCertTier(a.certStatus) <= 4 && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
+    const cap = activeCert.reduce((s, a) => s + getProratedCapacity(a), 0);
+    let allocated = 0, totalCases = 0, p1 = 0, p2 = 0, p3 = 0;
+    const rows = [];
+
+    for (const a of members) {
+      const cases = getAssignedCasesForAssoc(a.empId);
+      if (cases.length > 0) allocated++;
+      const email = getAssocEmail(a, domainPref);
+      for (const c of cases) {
+        totalCases++;
+        if (c.priority === 'P1') p1++;
+        else if (c.priority === 'P2') p2++;
+        else p3++;
+        rows.push({
+          'Associate Name': a.name,
+          'Email': email,
+          'Workflow': c.mtWorkflow === 'QC' ? 'QC' : 'Data Entry',
+          'Case ID': c.caseId,
+          'Priority': c.priority || '',
+          'Study ID': c.studyId || '',
+          'Product': c.product || '',
+          'Due Risk': c.dueRiskLabel || '',
+          'Regulatory Due': c.regDueDate || '',
+          'KPI Due': c.kpiDueDate || '',
+          'Acceptance Status': c.mtStatus || 'Assigned'
+        });
+      }
+    }
+
+    summaryRows.push({
+      'Team Lead': lead,
+      'Allocated / Total Associates': `${allocated} / ${members.length}`,
+      'Team Daily Case Capacity': Math.floor(cap),
+      'Team Assigned Cases': totalCases,
+      'Team Utilization %': cap > 0 ? Math.round((totalCases / cap) * 100) : 0,
+      'P1 Critical': p1,
+      'P2 Medium': p2,
+      'P3 Standard': p3
+    });
+    leadSheets.push({ sheetName: sanitizeSheetName(lead, usedNames), rows: rows.length ? rows : [{ Info: `No assigned cases for ${lead}` }] });
+  }
+
+  if (summaryRows.length > 1) {
+    const totCap = summaryRows.reduce((s, r) => s + r['Team Daily Case Capacity'], 0);
+    const totCases = summaryRows.reduce((s, r) => s + r['Team Assigned Cases'], 0);
+    summaryRows.push({
+      'Team Lead': 'TOTAL',
+      'Allocated / Total Associates': '',
+      'Team Daily Case Capacity': totCap,
+      'Team Assigned Cases': totCases,
+      'Team Utilization %': totCap > 0 ? Math.round((totCases / totCap) * 100) : 0,
+      'P1 Critical': summaryRows.reduce((s, r) => s + r['P1 Critical'], 0),
+      'P2 Medium': summaryRows.reduce((s, r) => s + r['P2 Medium'], 0),
+      'P3 Standard': summaryRows.reduce((s, r) => s + r['P3 Standard'], 0)
+    });
+  }
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows.length ? summaryRows : [{ Info: 'No Team Leads loaded' }]), 'Summary');
+  for (const ls of leadSheets) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ls.rows), ls.sheetName);
+  }
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const fname = `Team_Lead_Allocation_${TODAY_STR}_${hhmm}.xlsx`;
+  XLSX.writeFile(wb, fname);
+  showToast(`Downloaded ${fname} (${1 + leadSheets.length} sheets)`, 'emerald');
+}
+
+function getLeadEmail(leadName, domainPref = 'tcs') {
+  if (!leadName || leadName === 'ALL') return '';
+  const low = leadName.trim().toLowerCase();
+  const match = state.associates.find(a => a.name.replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').trim().toLowerCase() === low || a.name.toLowerCase().includes(low));
+  return match ? getAssocEmail(match, domainPref) : '';
+}
+
+function openSingleLeadOutlook(leadName) {
+  const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
+  const trigger = document.getElementById('ctrlRunTrigger')?.value || 'Daily Allocation';
+  const leadEmail = getLeadEmail(leadName, domainPref);
+  const { wb, fname } = buildAllocationExcelForEmail(leadName);
+  XLSX.writeFile(wb, fname);
+  const firstName = leadName.split(' ')[0];
+  const body = [
+    `Hi ${firstName},`,
+    ``,
+    `Please find attached the case allocation Excel sheet (${fname}) for your team for ${TODAY_STR} (${trigger}).`,
+    ``,
+    `Kindly review and share/cascade with your associates so P1 (Red) and P2 (Amber) cases are prioritized in ARGUS.`,
+    ``,
+    `Best regards,`,
+    `Clinical Trial PV Team`
+  ].join('\n');
+  triggerMailtoUrl(leadEmail, '', `Case Allocation — ${TODAY_STR} (${trigger})`, body);
 }
 
 function downloadAllocationExcelOnly() {
@@ -1988,21 +2090,37 @@ function refreshEmailTemplate() {
   const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
   const trigger = document.getElementById('ctrlRunTrigger')?.value || '08:40 Worklist (Full)';
   const podAssocs = state.associates.filter(a => lead === 'ALL' || a.teamLead === lead);
+  const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
 
   const assocWithCases = podAssocs.map(a => ({ assoc: a, cases: getAssignedCasesForAssoc(a.empId) }))
     .filter(x => x.cases.length > 0);
 
   const emailSourceList = assocWithCases.length ? assocWithCases.map(x => x.assoc) : podAssocs;
-  const emails = [...new Set(emailSourceList.map(a => getAssocEmail(a, domainPref)).filter(Boolean))];
+  const assocEmails = [...new Set(emailSourceList.map(a => getAssocEmail(a, domainPref)).filter(Boolean))];
+  const leadEmails = lead === 'ALL'
+    ? [...new Set(leads.map(l => getLeadEmail(l, domainPref)).filter(Boolean))]
+    : [getLeadEmail(lead, domainPref)].filter(Boolean);
+  const emails = lead === 'ALL' && leadEmails.length ? leadEmails : assocEmails;
 
   document.getElementById('emailTo').value = emails.join('; ');
   document.getElementById('emailSubject').value = `Case Allocation — ${TODAY_STR} (${trigger})`;
 
   const chipsEl = document.getElementById('emailAssocChips');
-  const missingEmailsWarn = (!emails.length && podAssocs.length)
+  const missingEmailsWarn = (!assocEmails.length && podAssocs.length)
     ? `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><span>No email addresses found on loaded associates (cached from before this update).</span><button type="button" onclick="closeEmailModal(); openUploadModal();" class="px-2.5 py-1 rounded bg-amber-700 hover:bg-amber-800 text-white font-medium shrink-0">Re-upload Resource Master</button></div>`
     : '';
-  if (assocWithCases.length) {
+  if (lead === 'ALL' && leads.length) {
+    chipsEl.innerHTML = `
+      ${missingEmailsWarn}
+      <div class="text-[11px] font-medium text-slate-600">Send individual Team Lead email (downloads that lead's team Excel + opens Outlook):</div>
+      <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+        ${leads.map(l => `
+          <button type="button" onclick="openSingleLeadOutlook('${escHtml(l.replace(/'/g, "\\'"))}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50/50 hover:border-blue-400 hover:bg-blue-100/70 text-[11px] text-blue-900 font-medium transition" title="${escHtml(getLeadEmail(l, domainPref) || 'Open Outlook for ' + l)}">
+            ${escHtml(l)}
+          </button>
+        `).join('')}
+      </div>`;
+  } else if (assocWithCases.length) {
     chipsEl.innerHTML = `
       ${missingEmailsWarn}
       <div class="text-[11px] font-medium text-slate-600">Or email an individual associate directly in Outlook:</div>
@@ -3136,13 +3254,13 @@ function renderDashboard(el) {
               <span class="text-[11px] text-slate-400">Click row to filter</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button onclick="downloadTeamAllocationExcel(state.podLeadFilter)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium transition">
+              <button onclick="downloadAllLeadsSummaryExcel()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium transition" title="Download 1 Excel workbook with Summary + 1 sheet per Team Lead">
                 <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 Excel
               </button>
               <button onclick="openEmailModal(state.podLeadFilter)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-                Email Team
+                Email Leads
               </button>
             </div>
           </div>
