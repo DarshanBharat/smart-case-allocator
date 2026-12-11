@@ -1881,6 +1881,10 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
 
 function downloadAllocationExcelOnly() {
   const lead = document.getElementById('emailLeadSelect')?.value || 'ALL';
+  downloadTeamAllocationExcel(lead);
+}
+
+function downloadTeamAllocationExcel(lead = 'ALL') {
   const { wb, fname } = buildAllocationExcelForEmail(lead);
   XLSX.writeFile(wb, fname);
   showToast(`Downloaded ${fname}`, 'emerald');
@@ -3131,7 +3135,7 @@ function renderDashboard(el) {
               <span class="text-[11px] text-slate-400">Click row to filter</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button onclick="const {wb,fname}=buildAllocationExcelForEmail(state.podLeadFilter); XLSX.writeFile(wb,fname); showToast('Downloaded '+fname,'emerald')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium transition">
+              <button onclick="downloadTeamAllocationExcel(state.podLeadFilter)" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium transition">
                 <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 Excel
               </button>
@@ -3155,7 +3159,7 @@ function renderDashboard(el) {
                     <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
-                    <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="event.stopPropagation(); const {wb,fname}=buildAllocationExcelForEmail('${escHtml(p.lead)}'); XLSX.writeFile(wb,fname); showToast('Downloaded '+fname,'emerald')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium">Excel</button><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
+                    <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="event.stopPropagation(); downloadTeamAllocationExcel('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium">Excel</button><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
                   </tr>
                 `).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view team lead summary.</td></tr>`}
               </tbody>
