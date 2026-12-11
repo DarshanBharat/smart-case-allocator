@@ -313,27 +313,6 @@
           </label>
         </div>
 
-        <!-- Section B: Workload Mode (Default Simple 1.0 per case) -->
-        <div class="space-y-3 pt-4 border-t border-slate-100">
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="font-semibold text-slate-900">Case Workload Calculation</div>
-              <div class="text-[11px] text-slate-500">Default is flat <strong>1.0 per case</strong> (directly matches daily case targets). Enable Weighted Mode to adjust by complexity.</div>
-            </div>
-            <label class="inline-flex items-center gap-2 cursor-pointer">
-              <span class="font-medium text-slate-700">Weighted Mode</span>
-              <input id="cfgWeightedMode" type="checkbox" onchange="toggleWeightedModeUI()" class="rounded border-slate-300">
-            </label>
-          </div>
-          <div id="weightsInputsBox" class="hidden grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50/70">
-            <div><label class="block text-[11px] text-slate-600 mb-1">Serious (+)</label><input id="wSerious" type="number" step="0.05" class="w-full border border-slate-200 rounded px-2 py-1 bg-white tabular-nums"></div>
-            <div><label class="block text-[11px] text-slate-600 mb-1">Fatal/SUSAR (+)</label><input id="wFatalSusar" type="number" step="0.05" class="w-full border border-slate-200 rounded px-2 py-1 bg-white tabular-nums"></div>
-            <div><label class="block text-[11px] text-slate-600 mb-1">Complex (+)</label><input id="wComplex" type="number" step="0.05" class="w-full border border-slate-200 rounded px-2 py-1 bg-white tabular-nums"></div>
-            <div><label class="block text-[11px] text-slate-600 mb-1">Follow-up (+/-)</label><input id="wFollowup" type="number" step="0.05" class="w-full border border-slate-200 rounded px-2 py-1 bg-white tabular-nums"></div>
-            <div><label class="block text-[11px] text-slate-600 mb-1">QC Mult (×)</label><input id="wQcMult" type="number" step="0.05" class="w-full border border-slate-200 rounded px-2 py-1 bg-white tabular-nums"></div>
-          </div>
-        </div>
-
         <!-- Section C: Editable Step 2.1 - 2.6 Filters -->
         <div class="space-y-3 pt-4 border-t border-slate-100">
           <div class="flex items-center justify-between">
@@ -2189,12 +2168,6 @@ document.addEventListener('keydown', (e) => {
 // ----------------------------------------------------------------------------
 function openRulesModal() {
   const r = state.rules;
-  document.getElementById('cfgWeightedMode').checked = !!r.weightedMode;
-  document.getElementById('wSerious').value = r.weights.serious;
-  document.getElementById('wFatalSusar').value = r.weights.fatalSusar;
-  document.getElementById('wComplex').value = r.weights.complex;
-  document.getElementById('wFollowup').value = r.weights.followup;
-  document.getElementById('wQcMult').value = r.weights.qcMult;
   document.getElementById('ruleReportTypes').value = r.reportTypes.join(', ');
   document.getElementById('ruleExclProducts').value = r.exclProducts.join(', ');
   document.getElementById('ruleClinicalClass').value = r.clinicalClasses.join(', ');
@@ -2203,7 +2176,6 @@ function openRulesModal() {
   document.getElementById('ruleAhtDE').value = state.targets['Data Entry']?.aht || 70;
   document.getElementById('ruleAhtQC').value = state.targets['QC']?.aht || 34;
   previewRuleTargets();
-  toggleWeightedModeUI();
   document.getElementById('rulesModal').classList.remove('hidden');
 }
 function previewRuleTargets() {
@@ -2216,9 +2188,7 @@ function previewRuleTargets() {
   if (qcEl) qcEl.textContent = Math.floor(stdMin / qcAht);
 }
 function closeRulesModal() { document.getElementById('rulesModal').classList.add('hidden'); }
-function toggleWeightedModeUI() {
-  document.getElementById('weightsInputsBox').classList.toggle('hidden', !document.getElementById('cfgWeightedMode').checked);
-}
+function toggleWeightedModeUI() {}
 function resetDefaultRules() {
   state.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
   state.targets['Data Entry'] = { target450: 6.43, target480: 6.86, aht: 70 };
@@ -2229,14 +2199,8 @@ function resetDefaultRules() {
 function saveRulesAndApply() {
   const splitCsv = id => document.getElementById(id).value.split(',').map(s => s.trim()).filter(Boolean);
   state.rules = {
-    weightedMode: document.getElementById('cfgWeightedMode').checked,
-    weights: {
-      serious: parseFloat(document.getElementById('wSerious').value) || 0,
-      fatalSusar: parseFloat(document.getElementById('wFatalSusar').value) || 0,
-      complex: parseFloat(document.getElementById('wComplex').value) || 0,
-      followup: parseFloat(document.getElementById('wFollowup').value) || 0,
-      qcMult: parseFloat(document.getElementById('wQcMult').value) || 1
-    },
+    weightedMode: false,
+    weights: JSON.parse(JSON.stringify(DEFAULT_RULES.weights)),
     reportTypes: splitCsv('ruleReportTypes'),
     exclProducts: splitCsv('ruleExclProducts'),
     clinicalClasses: splitCsv('ruleClinicalClass'),
@@ -3171,15 +3135,21 @@ function renderDashboard(el) {
               <h3 class="text-xs font-semibold text-slate-900">Team Lead Summary</h3>
               <span class="text-[11px] text-slate-400">Click row to filter</span>
             </div>
-            <button onclick="openEmailModal(state.podLeadFilter)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition shrink-0">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-              Email Team
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="const {wb,fname}=buildAllocationExcelForEmail(state.podLeadFilter); XLSX.writeFile(wb,fname); showToast('Downloaded '+fname,'emerald')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium transition">
+                <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                Excel
+              </button>
+              <button onclick="openEmailModal(state.podLeadFilter)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                Email Team
+              </button>
+            </div>
           </div>
           <div class="overflow-x-auto flex-1">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-50/80 border-b border-slate-100 text-[11px] text-slate-500">
-                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Approved / Total Associates</th><th class="px-4 py-2 text-right">Daily Case Capacity</th><th class="px-4 py-2 text-right">Assigned Cases</th><th class="px-4 py-2 text-right">Utilization %</th><th class="px-3 py-2 text-right">Send Email</th></tr>
+                <tr><th class="px-4 py-2">Team Lead</th><th class="px-4 py-2 text-center">Approved / Total Associates</th><th class="px-4 py-2 text-right">Daily Case Capacity</th><th class="px-4 py-2 text-right">Assigned Cases</th><th class="px-4 py-2 text-right">Utilization %</th><th class="px-3 py-2 text-right">Actions</th></tr>
               </thead>
               <tbody class="divide-y divide-slate-100">
                 ${podRollup.map(p => `
@@ -3190,7 +3160,7 @@ function renderDashboard(el) {
                     <td class="px-4 py-2.5 text-right tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
                     <td class="px-4 py-2.5 text-right tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
-                    <td class="px-3 py-2.5 text-right"><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
+                    <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="event.stopPropagation(); const {wb,fname}=buildAllocationExcelForEmail('${escHtml(p.lead)}'); XLSX.writeFile(wb,fname); showToast('Downloaded '+fname,'emerald')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium">Excel</button><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
                   </tr>
                 `).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view team lead summary.</td></tr>`}
               </tbody>
