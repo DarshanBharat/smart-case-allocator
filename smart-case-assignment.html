@@ -3099,9 +3099,9 @@ function renderDashboard(el) {
         </div>
       </div>
 
-      <!-- Associate Workload Balance (hidden) + Team Lead Summary -->
+      <!-- Associate Workload Balance + Team Lead Summary -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="hidden bg-white rounded-xl border border-slate-200/80 p-5">
+        <div class="bg-white rounded-xl border border-slate-200/80 p-5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2">
               <h3 class="text-xs font-semibold text-slate-900">Associate Workload Balance${state.podLeadFilter!=='ALL'?` (${escHtml(state.podLeadFilter)})`:''}</h3>
@@ -3118,7 +3118,7 @@ function renderDashboard(el) {
           <div id="d3WorkloadChart"></div>
         </div>
 
-        <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col">
+        <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden flex flex-col">
           <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
             <div>
               <h3 class="text-xs font-semibold text-slate-900">Team Lead Summary</h3>
