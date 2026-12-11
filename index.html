@@ -1135,6 +1135,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iCompAt = findCol(['completed at'], -1);
   const iRunId = findCol(['run id'], -1);
   const iRunTrigger = findCol(['run time', 'run schedule', 'schedule', 'trigger'], -1);
+  const iRunAt = findCol(['run date'], -1);
   const iPrevOwner = findCol(['previous owner', 'de owner'], -1);
   const iTs = findCol(['assigned at', 'timestamp', 'date'], 4);
 
@@ -1167,6 +1168,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
       completedAt: iCompAt >= 0 ? cleanStr(r[iCompAt]) : '',
       runId: iRunId >= 0 ? cleanStr(r[iRunId]) : '',
       runTrigger: iRunTrigger >= 0 ? cleanStr(r[iRunTrigger]) : '',
+      runAt: iRunAt >= 0 ? cleanStr(r[iRunAt]) : '',
       previousDeOwnerName: prevAssoc ? prevAssoc.name : prevOwnerStr,
       previousDeOwnerId: prevAssoc ? prevAssoc.empId : '',
       fromTrackerFile: true
@@ -1790,6 +1792,7 @@ function runAssignmentEngine() {
       workflow: c.workflowCategory,
       runId: state.runId,
       runTrigger: trigger,
+      runAt: runTs,
       assignedAt: runTs,
       accepted: false,
       acceptanceStatus: allocLabel,
@@ -3012,6 +3015,14 @@ function downloadDemoWorklist() {
   showToast(`Downloaded ARGUS_Worklist_500.xlsx (${rows.length} cases)`, 'emerald');
 }
 
+function fmtRunDateTime(v) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return String(v);
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
 function exportMasterTrackerWorkbook() {
   const entries = Object.entries(state.masterTracker || {});
   if (!entries.length) { showToast('No tracked assignments to export yet.', 'amber'); return; }
@@ -3047,6 +3058,7 @@ function exportMasterTrackerWorkbook() {
       'Study ID': raw.studyId || '',
       'Product': raw.product || '',
       'Run ID': mt.runId || state.runId || '',
+      'Run Date & Time': fmtRunDateTime(mt.runAt || mt.assignedAt || state.runTimestamp),
       'Run Time / Schedule': mt.runTrigger || document.getElementById('ctrlRunTrigger')?.value || '',
       'Rule Version': state.rules?.ruleVersion || 'v2.4',
       'Assigned At': mt.assignedAt || '',
@@ -3070,7 +3082,7 @@ function exportFullWorkbook() {
 
   const trackerRows = Object.entries(state.masterTracker).map(([cid, mt]) => ({
     'Case ID': cid, 'Owner ID': mt.ownerId, 'Owner Name': mt.ownerName, 'Workflow': mt.workflow,
-    'Acceptance Status': mt.acceptanceStatus, 'Assigned At': mt.assignedAt, 'Accepted At': mt.acceptedAt || ''
+    'Acceptance Status': mt.acceptanceStatus, 'Run ID': mt.runId || '', 'Run Date & Time': fmtRunDateTime(mt.runAt || mt.assignedAt), 'Run Time / Schedule': mt.runTrigger || '', 'Assigned At': mt.assignedAt, 'Accepted At': mt.acceptedAt || ''
   }));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(trackerRows.length ? trackerRows : [{ Info: 'No assigned cases yet' }]), 'Master_Tracker');
 
