@@ -165,7 +165,7 @@
         <p id="drawerCaseSub" class="text-[11px] text-slate-500 mt-0.5"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button id="drawerFullPageBtn" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">Full View</button>
+        <button id="drawerFullPageBtn" class="hidden px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">Full View</button>
         <button onclick="closeCaseDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Close (Esc)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
@@ -788,8 +788,7 @@ const NAV_GROUPS = [
   {
     group: 'Workspaces',
     items: [
-      { id: 'dashboard', label: 'Allocation & Capacity', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
-      { id: 'governance', label: 'Governance & Audit', icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' }
+      { id: 'dashboard', label: 'Allocation & Capacity', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' }
     ]
   }
 ];
@@ -801,15 +800,14 @@ const VIEW_TO_PAGE = {
   prioritization: { page: 'dashboard', section: 'sec-workbench' },
   capacity: { page: 'dashboard', section: 'sec-capacity' },
   reassignment: { page: 'dashboard', section: 'sec-workbench' },
-  governance: { page: 'governance', section: null },
-  exceptions: { page: 'governance', section: 'sec-exceptions' },
-  detail: { page: 'governance', section: 'sec-detail' },
-  audit: { page: 'governance', section: 'sec-audit' }
+  governance: { page: 'dashboard', section: 'sec-exceptions' },
+  exceptions: { page: 'dashboard', section: 'sec-exceptions' },
+  detail: { page: 'dashboard', section: 'sec-workbench' },
+  audit: { page: 'dashboard', section: null }
 };
 
 const VIEW_TITLES = {
-  dashboard: 'Allocation & Capacity',
-  governance: 'Governance & Audit'
+  dashboard: 'Allocation & Capacity'
 };
 
 // ----------------------------------------------------------------------------
@@ -1338,9 +1336,13 @@ function evaluatePriority(c) {
   ];
 
   let bestRank = 13, bestBand = 'P3';
-  for (const r of rules) {
-    if (r.hit) { triggers.push(r.label); bands.add(r.band); if (r.rank < bestRank) { bestRank = r.rank; bestBand = r.band; } }
+  const hits = rules.filter(r => r.hit); // already in the Word tie-break hierarchy order (rank 1 → 12)
+  for (const r of hits) {
+    triggers.push(r.label); bands.add(r.band);
+    if (r.rank < bestRank) { bestRank = r.rank; bestBand = r.band; }
   }
+  const winnerTrigger = hits.length ? hits[0] : null;
+  const triggerBands = hits.map(r => `#${r.rank} ${r.label} (${r.band})`);
 
   const missingFields = [];
   if (!c.studyId) missingFields.push('Study/Protocol ID');
@@ -1360,7 +1362,7 @@ function evaluatePriority(c) {
 
   return {
     priority: bestBand, tieBreakRank: bestRank >= 12 ? 12 : Math.ceil(bestRank), sortScore: bestRank,
-    triggers, conflictingRules: bands.size > 1, missingFields,
+    triggers, triggerBands, winnerTrigger: winnerTrigger ? `#${winnerTrigger.rank} ${winnerTrigger.label}` : '', conflictingRules: bands.size > 1, missingFields,
     confidence: missingFields.length ? 'Low' : (!c.causality ? 'Medium' : 'High'),
     dueRiskLabel, dueRiskTone, dueBucket, regDays, kpiDays
   };
@@ -1638,13 +1640,18 @@ function runAssignmentEngine() {
       exceptions.push({ id: `EXC-MISS-${raw.caseId}`, type: 'Missing Data', severity: 'High', caseId: raw.caseId, systemAction: 'Conservative priority (P2).', leadAction: 'Correct source attributes.', detail: `Missing: ${pRes.missingFields.join(', ')}` });
     }
     if (pRes.conflictingRules) {
-      exceptions.push({ id: `EXC-CONF-${raw.caseId}`, type: 'Conflicting Priority Rules', severity: 'Medium', caseId: raw.caseId, systemAction: `Applied highest (${pRes.priority}).`, leadAction: 'Verify triggers.', detail: pRes.triggers.join(' + ') });
+      exceptions.push({ id: `EXC-CONF-${raw.caseId}`, type: 'Conflicting Priority Rules', severity: 'Medium', caseId: raw.caseId, systemAction: `Applied ${pRes.priority} using the priority hierarchy; winning trigger ${pRes.winnerTrigger}.`, leadAction: 'Validate the result if unusual.', detail: `Triggers in hierarchy order: ${pRes.triggerBands.join(' → ')}` });
     }
     if (isDup) {
       if ((mt.acceptanceStatus || '').toLowerCase().includes('sla') || (mt.acceptanceStatus || '').toLowerCase().includes('pending')) {
         exceptions.push({ id: `EXC-ACC-${raw.caseId}`, type: 'Acceptance Pending', severity: 'High', caseId: raw.caseId, ownerId: mt.ownerId, systemAction: 'Prevented duplicate.', leadAction: 'Follow up or reassign.', detail: `Assigned to ${mt.ownerName} (${mt.acceptanceStatus}).` });
       } else {
-        exceptions.push({ id: `EXC-DUP-${raw.caseId}`, type: 'Duplicate Conflict', severity: 'Low', caseId: raw.caseId, ownerId: mt.ownerId, systemAction: 'Retained tracker owner.', leadAction: 'Release to QC when done.', detail: `Owned by ${mt.ownerName} in ${mt.workflow}.` });
+        // Per the guide: a case already in the master tracker is simply not assigned again (not an exception).
+        // It is a real conflict only when ARGUS shows a different owner than the Master Tracker.
+        const argusOwner = raw.assignedOwnerId ? findAssociateByOwnerRef(raw.assignedOwnerId, raw.assignedOwnerId) : null;
+        if (argusOwner && mt.ownerId && argusOwner.empId !== mt.ownerId) {
+          exceptions.push({ id: `EXC-DUP-${raw.caseId}`, type: 'Duplicate Conflict', severity: 'Medium', caseId: raw.caseId, ownerId: mt.ownerId, argusOwnerId: argusOwner.empId, systemAction: 'Retained Master Tracker owner; no new assignment.', leadAction: 'Choose which owner is correct.', detail: `Master Tracker: ${mt.ownerName} • ARGUS Worklist: ${argusOwner.name} (${mt.workflow}).` });
+        }
       }
     }
     inScopeList.push(evalCase);
@@ -1818,6 +1825,9 @@ function runAssignmentEngine() {
 
   state.evaluatedCases = inScopeList;
   state.excludedCases = excluded;
+  const excOrder = { 'Capacity Exceeded': 0, 'No Eligible Associate': 1, 'Source Report Stale / Failed': 2, 'Unplanned Leave': 3 };
+  const sevOrder = { Critical: 0, High: 1, Medium: 2, Low: 3 };
+  exceptions.sort((a, b) => ((excOrder[a.type] ?? 9) - (excOrder[b.type] ?? 9)) || ((sevOrder[a.severity] ?? 9) - (sevOrder[b.severity] ?? 9)));
   state.exceptions = exceptions;
   if (!state.selectedCaseId && inScopeList.length) state.selectedCaseId = inScopeList[0].caseId;
 
@@ -4090,15 +4100,30 @@ function updateAssocMinutes(empId, val) { const a = state.associates.find(x => x
 function toggleAssocUnplannedLeave(empId) { const a = state.associates.find(x => x.empId === empId); if (!a) return; a.unplannedLeave = !a.unplannedLeave; if (a.unplannedLeave) { state.reassignOwnerId = empId; state.reassignTrigger = 'Unplanned Leave'; } logAudit({ action: 'AVAILABILITY_CHANGE', caseId: '-', newOwner: a.name, reason: a.unplannedLeave ? 'Marked Unplanned Leave' : 'Restored' }); saveSession(); if (hasWorklist()) runAssignmentEngine(); else renderAll(); }
 function toggleAssocRestriction(empId) { const a = state.associates.find(x => x.empId === empId); if (!a) return; a.restricted = !a.restricted; a.restrictionNote = a.restricted ? 'QA / Training Hold' : ''; saveSession(); if (hasWorklist()) runAssignmentEngine(); else renderAll(); }
 
+function resolveDuplicateKeepTracker(caseId) {
+  const mt = state.masterTracker[caseId], raw = state.rawCases.find(c => c.caseId === caseId);
+  if (!mt || !raw) return;
+  logAudit({ action: 'DUPLICATE_RESOLVED', caseId, oldOwner: raw.assignedOwnerId || 'ARGUS', newOwner: mt.ownerName, reason: 'Lead kept Master Tracker owner' });
+  raw.assignedOwnerId = mt.ownerId;
+  saveSession(); runAssignmentEngine();
+}
+function resolveDuplicateUseArgus(caseId, argusOwnerId) {
+  const mt = state.masterTracker[caseId], a = state.associates.find(x => x.empId === argusOwnerId);
+  if (!mt || !a) return;
+  logAudit({ action: 'DUPLICATE_RESOLVED', caseId, oldOwner: mt.ownerName, newOwner: a.name, reason: 'Lead accepted ARGUS Worklist owner' });
+  mt.ownerId = a.empId; mt.ownerName = a.name;
+  saveSession(); runAssignmentEngine();
+}
+
 function renderExceptionsView(el) {
   const types = [...new Set(state.exceptions.map(e => e.type))], list = state.excFilter === 'ALL' ? state.exceptions : state.exceptions.filter(e => e.type === state.excFilter);
   el.innerHTML = `
-    <div class="space-y-4">
-      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+    <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="max-h-[420px] overflow-y-auto">
+      <div class="sticky top-0 z-10 bg-slate-50/95 backdrop-blur border-b border-slate-200/80 p-3 flex flex-wrap items-center gap-1.5 text-xs">
         <button onclick="state.excFilter='ALL'; renderAll()" class="px-2.5 py-1 rounded-lg border ${state.excFilter==='ALL'?'bg-slate-900 text-white border-slate-900':'bg-white border-slate-200 text-slate-700'}">All (${state.exceptions.length})</button>
         ${types.map(t => `<button onclick="state.excFilter='${escHtml(t)}'; renderAll()" class="px-2.5 py-1 rounded-lg border ${state.excFilter===t?'bg-slate-900 text-white border-slate-900':'bg-white border-slate-200 text-slate-700'}">${escHtml(t)}</button>`).join('')}
       </div>
-      <div class="bg-white rounded-xl border border-slate-200/80 divide-y divide-slate-100">
+      <div class="divide-y divide-slate-100">
         ${list.map(e => {
           let btn = '';
           if (e.type === 'Missing Data') btn = `<button onclick="openMissingDataModal('${e.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Fix Data</button>`;
@@ -4106,12 +4131,13 @@ function renderExceptionsView(el) {
           else if (e.type === 'Acceptance Pending') btn = `<button onclick="markCaseAccepted('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium">Accept</button><button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Extended Non-Acceptance'; setView('reassignment')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign</button>`;
           else if (e.type === 'Unplanned Leave') btn = `<button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Unplanned Leave'; setView('reassignment')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign Cases</button>`;
           else if (e.type === 'Source Report Stale / Failed') btn = `<button onclick="approveFallbackReport()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Authorize Fallback</button>`;
+          else if (e.type === 'Duplicate Conflict') btn = `<button onclick="resolveDuplicateKeepTracker('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium">Keep Tracker Owner</button><button onclick="resolveDuplicateUseArgus('${e.caseId}','${e.argusOwnerId}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Use ARGUS Owner</button>`;
           else if (e.caseId && e.caseId !== 'All Worklist') btn = `<button onclick="openCaseDrawer('${e.caseId}')" class="px-3 py-1.5 rounded-lg border border-slate-200 font-medium">Inspect</button>`;
           const dot = e.severity === 'Critical' ? 'bg-red-600' : e.severity === 'High' ? 'bg-amber-500' : 'bg-slate-400';
           return `<div class="p-4 flex flex-wrap items-center justify-between gap-4 text-xs"><div class="space-y-1 max-w-3xl"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full ${dot}"></span><span class="font-semibold text-slate-900">${escHtml(e.type)}</span><span class="font-mono text-slate-500">${escHtml(e.caseId)}</span></div><div class="text-slate-600">${escHtml(e.detail)}</div><div class="text-[11px] text-slate-400">System: ${escHtml(e.systemAction)} • Lead: ${escHtml(e.leadAction)}</div></div><div class="flex items-center gap-2 shrink-0">${btn}</div></div>`;
         }).join('') || `<div class="p-10 text-center text-xs text-slate-400">No open exceptions.</div>`}
       </div>
-    </div>
+    </div></div>
   `;
 }
 
@@ -4299,7 +4325,7 @@ function updateSourceIndicators() {
 
 function renderSidebar() {
   const pending = state.evaluatedCases.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).length;
-  const counts = { dashboard: pending || null, governance: state.exceptions.length || null };
+  const counts = { dashboard: pending || null };
   const currentPage = (VIEW_TO_PAGE[state.activeView] || { page: 'dashboard' }).page;
   const topNav = document.getElementById('topNav');
   if (topNav) {
@@ -4333,10 +4359,15 @@ function renderOverviewPage(main) {
       <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
         <button onclick="scrollToSection('sec-analytics')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Analytics & KPIs</button>
         ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
+        <button onclick="scrollToSection('sec-exceptions')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Exception Queue (${state.exceptions.length})</button>
         <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
+      <section id="sec-exceptions" class="scroll-mt-16 space-y-3">
+        ${sectionHeaderHtml('Exception Queue', 'Capacity holds first, then eligibility, stale reports, leave, missing data, conflicts and pending acceptances')}
+        <div id="slotExceptions"></div>
+      </section>
       ${hasWorklist() ? `
         <section id="sec-workbench" class="scroll-mt-16 space-y-3">
           ${sectionHeaderHtml('Assignment & Reassignment Workbench', 'Ranked P1 / P2 / P3 queue with DE / QC color coding, dedicated routing, and bulk reassignment')}
@@ -4350,38 +4381,9 @@ function renderOverviewPage(main) {
     </div>
   `;
   renderDashboard(document.getElementById('slotDashboard'));
+  renderExceptionsView(document.getElementById('slotExceptions'));
   if (hasWorklist()) renderWorkbench(document.getElementById('slotWorkbench'));
   renderCapacityView(document.getElementById('slotCapacity'));
-}
-
-function renderGovernancePage(main) {
-  main.innerHTML = `
-    <div class="space-y-6">
-      <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
-        <button onclick="scrollToSection('sec-exceptions')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Exception Queue (${state.exceptions.length})</button>
-        ${hasWorklist() ? `<button onclick="scrollToSection('sec-detail')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Case Explanation</button>` : ''}
-        <button onclick="scrollToSection('sec-audit')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Audit Trail & Export (${state.auditLog.length})</button>
-      </div>
-
-      <section id="sec-exceptions" class="scroll-mt-16 space-y-3">
-        <div class="flex items-baseline justify-between gap-2"><h2 class="text-sm font-semibold text-slate-900 tracking-tight">Exception Queue</h2><span class="text-[11px] text-slate-400">Resolve missing data, capacity holds, stale reports, and pending acceptances</span></div>
-        <div id="slotExceptions"></div>
-      </section>
-      ${hasWorklist() ? `
-        <section id="sec-detail" class="scroll-mt-16 space-y-3">
-          ${sectionHeaderHtml('Case Explanation & Decision Audit', 'Full Step 2.1–2.6 screening, priority triggers, and 7-point eligibility breakdown')}
-          <div id="slotDetail"></div>
-        </section>
-      ` : ''}
-      <section id="sec-audit" class="scroll-mt-16 space-y-3">
-        ${sectionHeaderHtml('Audit Log & Exports', 'Complete run lineage, approvals, overrides, and CSV / JSON / Excel exports')}
-        <div id="slotAudit"></div>
-      </section>
-    </div>
-  `;
-  renderExceptionsView(document.getElementById('slotExceptions'));
-  if (hasWorklist()) renderCaseDetail(document.getElementById('slotDetail'));
-  renderAuditView(document.getElementById('slotAudit'));
 }
 
 function renderAll() {
@@ -4394,7 +4396,6 @@ function renderAll() {
   document.getElementById('pageTitle').textContent = VIEW_TITLES[page] || 'Smart Case Allocation';
   switch (page) {
     case 'dashboard': renderOverviewPage(main); break;
-    case 'governance': renderGovernancePage(main); break;
   }
 }
 
