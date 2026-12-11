@@ -1165,8 +1165,8 @@ function parseMasterSheet(sheet, fileName) {
     const wsRoleLow = `${wsRaw} ${roleRaw}`.toLowerCase();
     if ((wsRoleLow.includes('intake') || wsRoleLow.includes('book')) && !wsRoleLow.includes('data entry') && !wsRoleLow.includes('quality') && !wsRoleLow.includes('case processor')) continue;
 
-    const tcsEmail = cleanStr(getVal(r, ['tcs mail id', 'tcs email', 'email', 'mail id'], 6));
-    const gskEmail = cleanStr(getVal(r, ['gsk mail id', 'gsk email'], 5));
+    const tcsEmail = cleanStr(getVal(r, ['tcs mail id', 'tcs email', 'tcs mail', 'email', 'email id', 'associate email', 'official email', 'mail id'], 6));
+    const gskEmail = cleanStr(getVal(r, ['gsk mail id', 'gsk email', 'gsk mail'], 5));
 
     parsed.push(enrichAssociate({
       empId, name,
@@ -1869,14 +1869,19 @@ function refreshEmailTemplate() {
   const assocWithCases = podAssocs.map(a => ({ assoc: a, cases: getAssignedCasesForAssoc(a.empId) }))
     .filter(x => x.cases.length > 0);
 
-  const emails = [...new Set(assocWithCases.map(x => getAssocEmail(x.assoc, domainPref)).filter(Boolean))];
+  const emailSourceList = assocWithCases.length ? assocWithCases.map(x => x.assoc) : podAssocs;
+  const emails = [...new Set(emailSourceList.map(a => getAssocEmail(a, domainPref)).filter(Boolean))];
 
   document.getElementById('emailTo').value = emails.join('; ');
   document.getElementById('emailSubject').value = `Case Allocation — ${TODAY_STR} (${trigger})`;
 
   const chipsEl = document.getElementById('emailAssocChips');
+  const missingEmailsWarn = (!emails.length && podAssocs.length)
+    ? `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No email addresses found on loaded associates. Please re-upload your <strong>Resource Master</strong> Excel once so TCS / GSK Mail IDs are loaded.</div>`
+    : '';
   if (assocWithCases.length) {
     chipsEl.innerHTML = `
+      ${missingEmailsWarn}
       <div class="text-[11px] font-medium text-slate-600">Or email an individual associate directly in Outlook:</div>
       <div class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
         ${assocWithCases.map(({ assoc }) => `
@@ -1886,7 +1891,7 @@ function refreshEmailTemplate() {
         `).join('')}
       </div>`;
   } else {
-    chipsEl.innerHTML = `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No assigned cases found yet. Click Run first to allocate cases.</div>`;
+    chipsEl.innerHTML = `${missingEmailsWarn}<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No assigned cases found yet. Click Run first to allocate cases.</div>`;
   }
 
   const header = [
