@@ -363,9 +363,16 @@
           </div>
         </div>
       </div>
-      <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex justify-end gap-2 text-xs shrink-0">
-        <button onclick="closeRulesModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">Cancel</button>
-        <button onclick="saveRulesAndApply()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Save & Re-run Engine</button>
+      <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <div class="flex items-center gap-2">
+          <input id="importSettingsFile" type="file" accept=".json" class="hidden" onchange="importSettingsConfig(this.files[0]); this.value='';" />
+          <button type="button" onclick="exportSettingsConfig()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Export Settings (.json)</button>
+          <button type="button" onclick="document.getElementById('importSettingsFile').click()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Import Settings (.json)</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="closeRulesModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">Cancel</button>
+          <button onclick="saveRulesAndApply()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Save & Re-run Engine</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2362,6 +2369,86 @@ function saveRulesAndApply() {
   saveSession();
   if (hasMaster() || hasWorklist()) runAssignmentEngine();
   showToast(`Saved settings (Shift ${stdMin}m • DE ${deAht}m/case, QC ${qcAht}m/case)`, 'emerald');
+}
+
+function exportSettingsConfig() {
+  const splitCsv = id => (document.getElementById(id)?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  const deAht = Math.max(1, parseFloat(document.getElementById('ruleAhtDE')?.value) || state.targets['Data Entry']?.aht || 70);
+  const qcAht = Math.max(1, parseFloat(document.getElementById('ruleAhtQC')?.value) || state.targets['QC']?.aht || 34);
+  const stdMin = Math.max(30, parseInt(document.getElementById('ctrlStdMinutes')?.value || '450', 10) || 450);
+  const payload = {
+    version: RULE_VERSION,
+    exportedAt: new Date().toISOString(),
+    stdMinutes: stdMin,
+    minTenureP1: getMinTenureP1(),
+    approvingTeamLead: getActiveTeamLead(),
+    allocationMode: document.getElementById('ctrlAllocMode')?.value || state.allocationMode || 'equal',
+    targets: {
+      'Data Entry': { target450: Number((450 / deAht).toFixed(2)), target480: Number((480 / deAht).toFixed(2)), aht: deAht },
+      'QC': { target450: Number((450 / qcAht).toFixed(2)), target480: Number((480 / qcAht).toFixed(2)), aht: qcAht }
+    },
+    rules: {
+      reportTypes: document.getElementById('ruleReportTypes') ? splitCsv('ruleReportTypes') : state.rules.reportTypes,
+      exclProducts: document.getElementById('ruleExclProducts') ? splitCsv('ruleExclProducts') : state.rules.exclProducts,
+      clinicalClasses: document.getElementById('ruleClinicalClass') ? splitCsv('ruleClinicalClass') : state.rules.clinicalClasses,
+      exclStudies: document.getElementById('ruleExclStudies') ? splitCsv('ruleExclStudies') : state.rules.exclStudies,
+      allowE2BRefs: document.getElementById('ruleAllowE2B') ? splitCsv('ruleAllowE2B') : state.rules.allowE2BRefs
+    },
+    dedicatedRules: state.dedicatedRules || []
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `SmartCaseAllocation_Settings_${TODAY_STR}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`Exported settings & ${payload.dedicatedRules.length} dedicated rule(s)`, 'emerald');
+}
+
+function importSettingsConfig(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const cfg = JSON.parse(e.target.result);
+      if (!cfg || typeof cfg !== 'object') throw new Error('Invalid JSON');
+      if (cfg.rules) {
+        state.rules = {
+          weightedMode: false,
+          weights: JSON.parse(JSON.stringify(DEFAULT_RULES.weights)),
+          reportTypes: cfg.rules.reportTypes || state.rules.reportTypes,
+          exclProducts: cfg.rules.exclProducts || state.rules.exclProducts,
+          clinicalClasses: cfg.rules.clinicalClasses || state.rules.clinicalClasses,
+          exclStudies: cfg.rules.exclStudies || state.rules.exclStudies,
+          allowE2BRefs: cfg.rules.allowE2BRefs || state.rules.allowE2BRefs
+        };
+      }
+      if (cfg.targets) {
+        if (cfg.targets['Data Entry']) state.targets['Data Entry'] = cfg.targets['Data Entry'];
+        if (cfg.targets['QC']) state.targets['QC'] = cfg.targets['QC'];
+      }
+      if (cfg.allocationMode) state.allocationMode = cfg.allocationMode;
+      if (Array.isArray(cfg.dedicatedRules)) state.dedicatedRules = cfg.dedicatedRules;
+      const stdMin = Math.max(30, parseInt(cfg.stdMinutes || '450', 10) || 450);
+      if (document.getElementById('ctrlStdMinutes')) document.getElementById('ctrlStdMinutes').value = stdMin;
+      if (cfg.minTenureP1 !== undefined && document.getElementById('ctrlMinTenure')) document.getElementById('ctrlMinTenure').value = cfg.minTenureP1;
+      if (cfg.approvingTeamLead && document.getElementById('ctrlTeamLead')) document.getElementById('ctrlTeamLead').value = cfg.approvingTeamLead;
+      state.associates.forEach(a => {
+        const t = state.targets[a.workflowCategory] || state.targets['Data Entry'];
+        if (a.status !== 'Long Leave' && !a.unplannedLeave && a.availableMinutes > 0) a.availableMinutes = stdMin;
+        a.dailyTarget = Number((t?.aht > 0 ? stdMin / t.aht : (stdMin >= 480 ? t.target480 : t.target450)).toFixed(2));
+      });
+      updateMetaTargetUI();
+      openRulesModal();
+      saveSession();
+      if (hasMaster() || hasWorklist()) runAssignmentEngine();
+      showToast(`Imported settings & ${(cfg.dedicatedRules || []).length} dedicated rule(s)`, 'emerald');
+    } catch (err) {
+      showToast('Invalid settings JSON file.', 'rose');
+    }
+  };
+  reader.readAsText(file);
 }
 
 // ----------------------------------------------------------------------------
