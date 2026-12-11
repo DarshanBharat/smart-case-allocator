@@ -362,10 +362,20 @@
               <input id="ruleAllowE2B" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
             <div>
-              <label class="block text-slate-600 mb-1">Capacity Targets (Extracted from Excel)</label>
-              <div class="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 tabular-nums">
-                DE <strong id="metaTargetDE">6</strong> • QC <strong id="metaTargetQC">13</strong>
+              <label class="block text-slate-600 mb-1">DE Time / Case (min) &amp; QC Time / Case (min)</label>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="flex items-center gap-1.5 border border-slate-200 rounded-lg px-2.5 py-1 bg-white">
+                  <span class="text-[11px] font-medium text-blue-700">DE</span>
+                  <input id="ruleAhtDE" type="number" min="1" step="0.5" oninput="previewRuleTargets()" class="w-full text-right tabular-nums focus:outline-none">
+                  <span class="text-[10px] text-slate-400">m</span>
+                </div>
+                <div class="flex items-center gap-1.5 border border-slate-200 rounded-lg px-2.5 py-1 bg-white">
+                  <span class="text-[11px] font-medium text-violet-700">QC</span>
+                  <input id="ruleAhtQC" type="number" min="1" step="0.5" oninput="previewRuleTargets()" class="w-full text-right tabular-nums focus:outline-none">
+                  <span class="text-[10px] text-slate-400">m</span>
+                </div>
               </div>
+              <div class="text-[10.5px] text-slate-500 mt-1 tabular-nums">Daily capacity: DE <strong id="metaTargetDE">6</strong> cases • QC <strong id="metaTargetQC">13</strong> cases</div>
             </div>
           </div>
         </div>
@@ -1317,6 +1327,16 @@ function evaluatePriority(c) {
   };
 }
 
+function getCertTier(certStatus) {
+  const s = (certStatus || '').trim().toLowerCase();
+  if (!s) return 99;
+  if (s === 'certified' || s.startsWith('certified')) return 1;
+  if (s.includes('overdue')) return 2;
+  if (s.includes('quality measurement')) return 3;
+  if (s.includes('training')) return 4;
+  return 99;
+}
+
 function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, dedicatedAssocId) {
   const checks = [];
   const cap = getProratedCapacity(assoc);
@@ -1331,8 +1351,9 @@ function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, de
   const roleMatches = targetWorkflow === 'Data Entry'
     ? (assoc.workflowCategory === 'Data Entry' || (assoc.secondaryRole || '').toLowerCase().includes('case processor'))
     : (assoc.workflowCategory === 'QC');
-  const certPass = roleMatches && (assoc.certStatus || '').toLowerCase() === 'certified';
-  checks.push({ id: 2, name: `${targetWorkflow} Certified`, pass: certPass, detail: `${assoc.workflowCategory} / ${assoc.certStatus}` });
+  const certTier = getCertTier(assoc.certStatus);
+  const certPass = roleMatches && (c.priority === 'P1' ? certTier === 1 : (certTier >= 1 && certTier <= 4));
+  checks.push({ id: 2, name: c.priority === 'P1' ? `${targetWorkflow} Certified (P1)` : `${targetWorkflow} Cert Tier`, pass: certPass, detail: `${assoc.workflowCategory} / ${assoc.certStatus || 'Blank'}` });
 
   const dedPass = !dedicatedAssocId || assoc.empId === dedicatedAssocId;
   checks.push({ id: 3, name: 'Dedicated Mapping', pass: dedPass, detail: dedicatedAssocId ? (dedPass ? 'Matched' : 'Reserved') : 'Open' });
@@ -1353,7 +1374,7 @@ function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, de
   const eligible = checks.every(ch => ch.pass);
   const utilBefore = cap > 0 ? Number(((openLoad / cap) * 100).toFixed(1)) : 999;
   const utilAfter = cap > 0 ? Number((((openLoad + c.weight) / cap) * 100).toFixed(1)) : 999;
-  return { associate: assoc, eligible, checks, failedReasons: checks.filter(ch => !ch.pass).map(ch => `${ch.name} (${ch.detail})`), cap, openLoad, remCap, utilBefore, utilAfter };
+  return { associate: assoc, eligible, certTier, checks, failedReasons: checks.filter(ch => !ch.pass).map(ch => `${ch.name} (${ch.detail})`), cap, openLoad, remCap, utilBefore, utilAfter };
 }
 
 function findDedicatedMapping(c) {
@@ -1417,6 +1438,8 @@ function computeProposedWorkloadMap() {
 }
 
 function compareEligibleCandidates(a, b) {
+  const tA = a.certTier || 99, tB = b.certTier || 99;
+  if (tA !== tB) return tA - tB;
   if (Math.abs(a.utilBefore - b.utilBefore) > 0.01) return a.utilBefore - b.utilBefore;
   if (Math.abs(b.remCap - a.remCap) > 0.01) return b.remCap - a.remCap;
   return a.openLoad - b.openLoad;
@@ -1751,7 +1774,7 @@ function openAssocDrawer(empId) {
               <td class="px-3 py-2.5">${priorityBadge(c.priority, c.tieBreakRank)}</td>
               <td class="px-3 py-2.5">${dueBadge(c.dueRiskLabel, c.dueRiskTone)}</td>
               <td class="px-3 py-2.5 text-[11px] text-slate-600">${escHtml(c.mtStatus)}</td>
-              <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="closeAssocDrawer(); openCaseDrawer('${c.caseId}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700">Explain</button><button onclick="closeAssocDrawer(); openOverrideModal('${c.caseId}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-800">Reassign</button></td>
+              <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="closeAssocDrawer(); openCaseDrawer('${c.caseId}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700">Open Case</button><button onclick="closeAssocDrawer(); openOverrideModal('${c.caseId}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-800">Reassign</button></td>
             </tr>`;
           }).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No cases currently assigned to ${escHtml(a.name)}.</td></tr>`}
         </tbody>
@@ -2177,8 +2200,20 @@ function openRulesModal() {
   document.getElementById('ruleClinicalClass').value = r.clinicalClasses.join(', ');
   document.getElementById('ruleExclStudies').value = r.exclStudies.join(', ');
   document.getElementById('ruleAllowE2B').value = r.allowE2BRefs.join(', ');
+  document.getElementById('ruleAhtDE').value = state.targets['Data Entry']?.aht || 70;
+  document.getElementById('ruleAhtQC').value = state.targets['QC']?.aht || 34;
+  previewRuleTargets();
   toggleWeightedModeUI();
   document.getElementById('rulesModal').classList.remove('hidden');
+}
+function previewRuleTargets() {
+  const stdMin = getStdMinutes();
+  const deAht = Math.max(1, parseFloat(document.getElementById('ruleAhtDE')?.value) || state.targets['Data Entry']?.aht || 70);
+  const qcAht = Math.max(1, parseFloat(document.getElementById('ruleAhtQC')?.value) || state.targets['QC']?.aht || 34);
+  const deEl = document.getElementById('metaTargetDE');
+  const qcEl = document.getElementById('metaTargetQC');
+  if (deEl) deEl.textContent = Math.floor(stdMin / deAht);
+  if (qcEl) qcEl.textContent = Math.floor(stdMin / qcAht);
 }
 function closeRulesModal() { document.getElementById('rulesModal').classList.add('hidden'); }
 function toggleWeightedModeUI() {
@@ -2186,8 +2221,10 @@ function toggleWeightedModeUI() {
 }
 function resetDefaultRules() {
   state.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  state.targets['Data Entry'] = { target450: 6.43, target480: 6.86, aht: 70 };
+  state.targets['QC'] = { target450: 13.0, target480: 14.0, aht: 34 };
   openRulesModal();
-  showToast('Restored default rules (flat 1.0 per case).', 'slate');
+  showToast('Restored default rules & timings (DE 70m, QC 34m).', 'slate');
 }
 function saveRulesAndApply() {
   const splitCsv = id => document.getElementById(id).value.split(',').map(s => s.trim()).filter(Boolean);
@@ -2206,10 +2243,20 @@ function saveRulesAndApply() {
     exclStudies: splitCsv('ruleExclStudies'),
     allowE2BRefs: splitCsv('ruleAllowE2B')
   };
+  const deAht = Math.max(1, parseFloat(document.getElementById('ruleAhtDE')?.value) || 70);
+  const qcAht = Math.max(1, parseFloat(document.getElementById('ruleAhtQC')?.value) || 34);
+  state.targets['Data Entry'] = { target450: Number((450 / deAht).toFixed(2)), target480: Number((480 / deAht).toFixed(2)), aht: deAht };
+  state.targets['QC'] = { target450: Number((450 / qcAht).toFixed(2)), target480: Number((480 / qcAht).toFixed(2)), aht: qcAht };
+  const stdMin = getStdMinutes();
+  state.associates.forEach(a => {
+    const t = state.targets[a.workflowCategory] || state.targets['Data Entry'];
+    a.dailyTarget = Number((stdMin >= 480 ? t.target480 : t.target450).toFixed(2));
+  });
+  updateMetaTargetUI();
   closeRulesModal();
   saveSession();
   if (hasMaster() || hasWorklist()) runAssignmentEngine();
-  showToast(`Saved rules (${state.rules.weightedMode ? 'Weighted Mode' : 'Simple 1.0 per case'})`, 'emerald');
+  showToast(`Saved rules (DE ${deAht}m/case, QC ${qcAht}m/case)`, 'emerald');
 }
 
 // ----------------------------------------------------------------------------
@@ -2999,7 +3046,7 @@ function renderDashboard(el) {
   const pendingRec = inScope.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).length;
   const pendingAssocs = new Set(inScope.filter(c => !c.alreadyAssigned && c.recommendedOwnerId).map(c => c.recommendedOwnerId)).size;
 
-  const certPool = podAssocs.filter(a => a.certStatus.toLowerCase() === 'certified' && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
+  const certPool = podAssocs.filter(a => getCertTier(a.certStatus) <= 4 && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
   const totalCap = certPool.reduce((s, a) => s + getProratedCapacity(a), 0);
   const totalLoad = certPool.reduce((s, a) => s + (allLoadMap[a.empId] || 0), 0);
   const totalProp = certPool.reduce((s, a) => s + (propMap[a.empId] || 0), 0);
@@ -3013,7 +3060,7 @@ function renderDashboard(el) {
   const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
   const podRollup = leads.map(lead => {
     const members = state.associates.filter(a => a.teamLead === lead);
-    const activeCert = members.filter(a => a.certStatus.toLowerCase() === 'certified' && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
+    const activeCert = members.filter(a => getCertTier(a.certStatus) <= 4 && (a.status === 'Active' || a.status === 'Notice Period') && !a.unplannedLeave);
     const cap = activeCert.reduce((s, a) => s + getProratedCapacity(a), 0);
     const load = members.reduce((s, a) => s + (allLoadMap[a.empId] || 0), 0);
     const prop = members.reduce((s, a) => s + (propMap[a.empId] || 0), 0);
@@ -3474,7 +3521,7 @@ function renderWorkbench(el) {
                       <td class="px-3.5 py-3">${impactCell}</td>
                       <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
                         ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}')" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium">Approve</button>` : ''}
-                        <button onclick="openCaseDrawer('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium">Explain</button>
+                        <button onclick="openCaseDrawer('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium">Open Case</button>
                         <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Reassign</button>
                       </td>
                     </tr>
