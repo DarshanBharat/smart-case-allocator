@@ -1426,7 +1426,8 @@ function evaluateEligibilityForCase(c, assoc, targetWorkflow, currentLoadMap, de
   const availPass = !assoc.unplannedLeave && assoc.status !== 'Long Leave' && assoc.availableMinutes > 0;
   checks.push({ id: 4, name: 'Availability', pass: availPass, detail: assoc.unplannedLeave ? 'Unplanned Leave' : `${assoc.availableMinutes}m` });
 
-  const capPass = remCap >= Math.min(effWeight, 0.5);
+  // Hard cap: never allocate beyond 100% of daily capacity (planned DE→QC cases are the only exception and are handled separately).
+  const capPass = cap > 0 && (openLoad + effWeight) <= cap + 1e-9;
   checks.push({ id: 5, name: 'Remaining Capacity', pass: capPass, detail: `${remCap.toFixed(2)} cases left` });
 
   const needsSenior = c.priority === 'P1' || c.complexProtocol;
@@ -1607,6 +1608,22 @@ function runAssignmentEngine() {
   for (const [, mt] of Object.entries(state.masterTracker || {})) {
     if (mt.completed && mt.ownerId) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
     if (mt.previousDeOwnerId) completedMap[mt.previousDeOwnerId] = (completedMap[mt.previousDeOwnerId] || 0) + 1;
+  }
+  // Duplicate prevention: a worklist case that already has an owner in ARGUS but is missing from the
+  // Master Tracker is treated as already allocated (registered in the tracker, never re-assigned).
+  for (const raw of state.rawCases) {
+    const ownerRef = cleanStr(raw.assignedOwnerId);
+    if (state.masterTracker[raw.caseId] || !ownerRef) continue;
+    const owner = findAssociateByOwnerRef(ownerRef, ownerRef);
+    const wl = (raw.workflowState || '').toLowerCase();
+    state.masterTracker[raw.caseId] = {
+      ownerId: owner ? owner.empId : ownerRef,
+      ownerName: owner ? owner.name : ownerRef.split('_')[0].trim(),
+      workflow: (wl.includes('quality') || wl.includes('qc')) ? 'QC' : 'Data Entry',
+      assignedAt: nowIso, accepted: false,
+      acceptanceStatus: raw.acceptanceStatus || 'Assigned in ARGUS',
+      acceptedAt: null, fromArgusOwner: true
+    };
   }
   for (const raw of state.rawCases) {
     const mt = state.masterTracker[raw.caseId];
