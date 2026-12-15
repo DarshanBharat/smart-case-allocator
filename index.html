@@ -402,7 +402,8 @@
           <div><span class="text-slate-500">Priority / Load</span><div id="ovrCaseMeta" class="font-semibold text-slate-900 mt-0.5"></div></div>
         </div>
         <div>
-          <label class="block font-medium text-slate-700 mb-1">Assign To</label>
+          <label class="block font-medium text-slate-700 mb-1">Assign To (All Associates)</label>
+          <input id="ovrAssocSearch" type="text" oninput="renderOverrideAssocOptions(this.value)" placeholder="Search associate by name, ID, role, or team lead..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 mb-1.5 bg-white text-xs" />
           <select id="ovrNewAssoc" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white"></select>
         </div>
         <div>
@@ -2866,6 +2867,59 @@ function markCaseAccepted(caseId) {
   showToast(`Marked ${caseId} as accepted`, 'emerald');
 }
 
+function formatManualAssocLabel(m) {
+  const a = m.associate;
+  let tag = '';
+  if (a.unplannedLeave) tag = ' • Unplanned Leave';
+  else if (a.status === 'Long Leave' || a.status === 'Attrited') tag = ` • ${a.status}`;
+  else if (a.restricted) tag = ' • Restricted';
+  else if (!m.eligible) {
+    const failed = m.checks.filter(ch => !ch.pass).map(ch => ch.id === 5 ? 'Over Cap' : ch.detail.includes('4-Eyes') ? '4-Eyes' : ch.name);
+    if (failed.length) tag = ` • ${failed[0]}`;
+  }
+  return `${a.name} — ${a.workflowCategory} (${Math.floor(m.openLoad)}/${Math.floor(m.cap)} cases, ${Math.floor(m.remCap)} left, ${Math.round(m.utilBefore)}%)${tag}`;
+}
+
+function sortAllManualCandidates(a, b) {
+  if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+  const ctA = canTakeCase(a), ctB = canTakeCase(b);
+  if (ctA !== ctB) return ctA ? -1 : 1;
+  return compareEligibleCandidates(a, b);
+}
+
+function renderOverrideAssocOptions(query = '') {
+  const sel = document.getElementById('ovrNewAssoc');
+  if (!sel) return;
+  const q = String(query || '').trim().toLowerCase();
+  const prevVal = sel.value;
+  const list = (state._ovrAssocList || []).filter(m => {
+    if (!q) return true;
+    const a = m.associate;
+    return `${a.name} ${a.empId} ${a.workflowCategory} ${a.teamLead || ''} ${a.certStatus || ''} ${a.status || ''}`.toLowerCase().includes(q);
+  });
+  sel.innerHTML = list.length
+    ? list.map(m => `<option value="${m.associate.empId}">${escHtml(formatManualAssocLabel(m))}</option>`).join('')
+    : '<option value="">No matching associates</option>';
+  if (prevVal && list.some(m => m.associate.empId === prevVal)) sel.value = prevVal;
+}
+
+function renderBulkReassignAssocOptions(query = '') {
+  const sel = document.getElementById('bulkReassignTargetAssoc');
+  if (!sel) return;
+  const q = String(query || '').trim().toLowerCase();
+  const prevVal = sel.value;
+  const list = (state._bulkAssocList || []).filter(m => {
+    if (!q) return true;
+    const a = m.associate;
+    return `${a.name} ${a.empId} ${a.workflowCategory} ${a.teamLead || ''} ${a.certStatus || ''} ${a.status || ''}`.toLowerCase().includes(q);
+  });
+  const autoOpt = (!q || 'auto-select best eligible'.includes(q)) ? '<option value="AUTO">Auto-select best eligible (per case)</option>' : '';
+  sel.innerHTML = autoOpt + (list.length
+    ? list.map(m => `<option value="${m.associate.empId}">${escHtml(formatManualAssocLabel(m))}</option>`).join('')
+    : (!autoOpt ? '<option value="">No matching associates</option>' : ''));
+  if (prevVal && (prevVal === 'AUTO' || list.some(m => m.associate.empId === prevVal))) sel.value = prevVal;
+}
+
 function openOverrideModal(caseId) {
   const c = state.evaluatedCases.find(x => x.caseId === caseId); if (!c) return;
   state.overrideTargetCaseId = caseId;
@@ -2874,18 +2928,13 @@ function openOverrideModal(caseId) {
   document.getElementById('ovrSub').textContent = `${c.caseId} • ${caseWf} • ${c.studyId || 'No Study'} • ${c.product}`;
   document.getElementById('ovrOldOwner').textContent = c.currentOwnerName || c.recommendedOwnerName || 'Unassigned / Held';
   document.getElementById('ovrCaseMeta').textContent = `${c.priority} (#${c.tieBreakRank}) • ${fmtCases(c.weight)}`;
-  const eligiblePool = state.associates
+  state._ovrAssocList = state.associates
     .filter(a => a.empId !== c.currentOwnerId)
     .map(a => evaluateEligibilityForCase(c, a, caseWf, loadMap, null))
-    .filter(canTakeCase)
-    .sort(compareEligibleCandidates);
-  const sel = document.getElementById('ovrNewAssoc');
-  sel.innerHTML = eligiblePool.length
-    ? eligiblePool.map(m => {
-        const a = m.associate;
-        return `<option value="${a.empId}">${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${Math.floor(m.openLoad)}/${Math.floor(m.cap)} cases, ${Math.floor(m.remCap)} left, ${Math.round(m.utilBefore)}%)</option>`;
-      }).join('')
-    : '<option value="">No eligible associates available</option>';
+    .sort(sortAllManualCandidates);
+  const searchEl = document.getElementById('ovrAssocSearch');
+  if (searchEl) searchEl.value = '';
+  renderOverrideAssocOptions('');
   document.getElementById('ovrNotes').value = '';
   document.getElementById('overrideModal').classList.remove('hidden');
 }
@@ -3912,6 +3961,7 @@ function getFilteredWorkbenchBaseRows() {
   const tokens = (f.pastedList || '').split(/[\n,;]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
   return state.evaluatedCases.filter(c => {
     if (wfSel !== 'ALL' && c.workflowCategory !== wfSel) return false;
+    if (state.workbenchDateMode === 'short' && !getShortReportingInfo(c)) return false;
     if (f.owner && f.owner !== 'ALL') {
       const oid = state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId || '';
       if (oid !== f.owner) return false;
@@ -3987,7 +4037,8 @@ function renderWorkbench(el) {
   const bulkLoadMap = f.showReassignPanel ? computeActiveWorkloadMap() : null;
   const bulkWf = wfSel !== 'ALL' ? wfSel : (bulkTargetRows.length && bulkTargetRows.every(c => c.workflowCategory === bulkTargetRows[0].workflowCategory) ? bulkTargetRows[0].workflowCategory : null);
   const bulkSampleCase = bulkTargetRows[0] || { priority: 'P2', weight: 1, workflowCategory: bulkWf || 'Data Entry' };
-  const bulkEligibleAssocs = f.showReassignPanel ? state.associates.map(a => evaluateEligibilityForCase(bulkSampleCase, a, bulkWf || a.workflowCategory, bulkLoadMap, null)).filter(m => bulkWf ? canTakeCase(m) : (m.cap > 0 && m.checks.filter(x => x.id !== 5 && x.id !== 2).every(x => x.pass))).sort(compareEligibleCandidates) : [];
+  const bulkAllAssocs = f.showReassignPanel ? state.associates.map(a => evaluateEligibilityForCase(bulkSampleCase, a, bulkWf || a.workflowCategory, bulkLoadMap, null)).sort(sortAllManualCandidates) : [];
+  if (f.showReassignPanel) state._bulkAssocList = bulkAllAssocs;
 
   el.innerHTML = `
     <div class="space-y-3.5">
@@ -4050,13 +4101,11 @@ function renderWorkbench(el) {
         <div class="bg-indigo-50/50 rounded-xl border border-indigo-200/80 p-4 space-y-3 text-xs">
           <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
             <div>
-              <label class="block font-medium text-slate-700 mb-1">Reassign To (Eligible Associate)</label>
+              <label class="block font-medium text-slate-700 mb-1">Reassign To (All Associates)</label>
+              <input id="bulkReassignAssocSearch" type="text" oninput="renderBulkReassignAssocOptions(this.value)" placeholder="Search associate..." class="w-full border border-slate-200 rounded-lg px-2.5 py-1 mb-1 bg-white text-xs" />
               <select id="bulkReassignTargetAssoc" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
                 <option value="AUTO">Auto-select best eligible (per case)</option>
-                ${bulkEligibleAssocs.map(m => {
-                  const a = m.associate;
-                  return `<option value="${a.empId}">${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${Math.floor(m.openLoad)}/${Math.floor(m.cap)} cases, ${Math.floor(m.remCap)} left, ${Math.round(m.utilBefore)}%)</option>`;
-                }).join('')}
+                ${bulkAllAssocs.map(m => `<option value="${m.associate.empId}">${escHtml(formatManualAssocLabel(m))}</option>`).join('')}
               </select>
             </div>
             <div>
