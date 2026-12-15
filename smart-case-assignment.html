@@ -1546,7 +1546,14 @@ function computeProposedWorkloadMap() {
   return map;
 }
 
+// Manual reassign / override: capacity is advisory. Anyone who passes every hard rule except remaining capacity
+// can take the case (over-capacity candidates are listed after those with room).
+function canTakeCase(m) {
+  return m.eligible || (m.cap > 0 && m.checks.filter(x => x.id !== 5).every(x => x.pass));
+}
+
 function compareEligibleCandidates(a, b, isP1 = false) {
+  if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
   const tA = a.certTier || 99, tB = b.certTier || 99;
   if (tA !== tB) return tA - tB;
   if (state.allocationMode === 'performance') {
@@ -2781,7 +2788,7 @@ function openOverrideModal(caseId) {
   const eligiblePool = state.associates
     .filter(a => a.empId !== c.currentOwnerId)
     .map(a => evaluateEligibilityForCase(c, a, caseWf, loadMap, null))
-    .filter(m => m.eligible)
+    .filter(canTakeCase)
     .sort(compareEligibleCandidates);
   const sel = document.getElementById('ovrNewAssoc');
   sel.innerHTML = eligiblePool.length
@@ -2851,7 +2858,7 @@ function executeReassignment(caseIds) {
     const caseWf = state.masterTracker[cid]?.workflow || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
     const pool = state.associates.filter(a => a.empId !== fromOwner.empId)
       .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
-      .filter(m => m.eligible).sort(compareEligibleCandidates);
+      .filter(canTakeCase).sort(compareEligibleCandidates);
     if (!pool.length) continue;
     const newAssoc = pool[0].associate;
     state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
@@ -2885,7 +2892,7 @@ function executeWorkbenchBulkReassign() {
     const caseWf = state.masterTracker[cid]?.workflow || ev.workflowCategory || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
     const pool = state.associates.filter(a => a.empId !== curOwnerId)
       .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
-      .filter(m => m.eligible).sort(compareEligibleCandidates);
+      .filter(canTakeCase).sort(compareEligibleCandidates);
     if (!pool.length) continue;
     const newAssoc = pool[0].associate;
     state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
@@ -3995,7 +4002,7 @@ function renderWorkbench(el) {
                       const caseWf = state.masterTracker[c.caseId]?.workflow || c.workflowCategory || 'Data Entry';
                       const pool = state.associates.filter(a => a.empId !== curOwnerId)
                         .map(a => evaluateEligibilityForCase(c, a, caseWf, replLoadMap, null))
-                        .filter(m => m.eligible).sort(compareEligibleCandidates);
+                        .filter(canTakeCase).sort(compareEligibleCandidates);
                       const r = pool[0];
                       replCell = `<td class="px-3.5 py-3">${r ? `<div class="font-medium text-indigo-700">${escHtml(r.associate.name)}</div><div class="text-[11px] text-slate-500 tabular-nums">${Math.floor(r.remCap)} left • ${Math.round(r.utilBefore)}% → ${Math.round(r.utilAfter)}%</div>` : `<span class="text-[11px] text-red-700 font-medium">No eligible candidate</span>`}</td>`;
                     }
@@ -4227,7 +4234,7 @@ function renderReassignmentView(el) {
   const loadMap = computeActiveWorkloadMap(state.targetWorkflow);
   const enriched = ownedCases.map(raw => {
     const pRes = evaluatePriority(raw), weight = computeCaseWeight(raw);
-    const pool = state.associates.filter(a => a.empId !== state.reassignOwnerId).map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, state.masterTracker[raw.caseId]?.workflow || state.targetWorkflow, loadMap, null)).filter(m => m.eligible).sort(compareEligibleCandidates);
+    const pool = state.associates.filter(a => a.empId !== state.reassignOwnerId).map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, state.masterTracker[raw.caseId]?.workflow || state.targetWorkflow, loadMap, null)).filter(canTakeCase).sort(compareEligibleCandidates);
     return { ...raw, ...pRes, weight, replacement: pool[0] || null };
   }).sort((a, b) => a.sortScore - b.sortScore);
 
