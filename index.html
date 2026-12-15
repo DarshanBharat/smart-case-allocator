@@ -1778,6 +1778,15 @@ function runAssignmentEngine() {
       const pm0 = matrix.find(m => m.associate.empId === c.plannedQcOwnerId && m.checks.filter(x => x.id !== 5).every(x => x.pass));
       if (pm0) eligiblePool.push(pm0);
     }
+    // Never block a case just because capacity is full: if nobody has room, allocate above capacity to the
+    // eligible associate (primary role first) with the lowest projected utilization and raise a Capacity Exceeded exception.
+    let overCapacity = false;
+    if (!eligiblePool.length) {
+      const ov = matrix.filter(m => m.cap > 0 && m.checks.filter(x => x.id !== 5).every(x => x.pass));
+      const prim = ov.filter(m => m.associate.workflowCategory === c.workflowCategory);
+      const ovPool = prim.length ? prim : ov;
+      if (ovPool.length) { eligiblePool.push(...ovPool); overCapacity = true; }
+    }
     if (!eligiblePool.length) {
       c.recommendationStatus = 'Held — No Eligible';
       const capFull = matrix.some(m => m.checks.filter(x => x.id !== 5).every(x => x.pass));
@@ -1790,7 +1799,8 @@ function runAssignmentEngine() {
       continue;
     }
 
-    eligiblePool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
+    if (overCapacity) eligiblePool.sort((a, b) => ((a.certTier || 99) - (b.certTier || 99)) || (a.utilAfter - b.utilAfter));
+    else eligiblePool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
     if (c.workflowCategory === 'QC' && c.plannedQcOwnerId) {
       // Planned DE→QC owner gets it even if at capacity (this work was pre-planned as additional)
       const pm = matrix.find(m => m.associate.empId === c.plannedQcOwnerId && m.checks.filter(x => x.id !== 5).every(x => x.pass));
@@ -1801,7 +1811,7 @@ function runAssignmentEngine() {
     if (c.priority === 'P1') p1LoadMap[w.associate.empId] = (p1LoadMap[w.associate.empId] || 0) + 1;
     const allocLabel = c.dedicatedRule
       ? (dedicatedFallbackUsed ? 'Auto-Allocated (Dedicated Fallback)' : 'Auto-Allocated (Dedicated)')
-      : 'Auto-Allocated';
+      : (overCapacity ? 'Auto-Allocated (Over Capacity)' : 'Auto-Allocated');
     const appliedWeight = w.effWeight || c.weight;
     c.recommendedOwnerId = w.associate.empId;
     c.recommendedOwnerName = w.associate.name;
@@ -1815,6 +1825,14 @@ function runAssignmentEngine() {
     c.utilBefore = w.utilBefore;
     c.utilAfter = w.utilAfter;
     simulatedLoad[w.associate.empId] = c.workloadAfter;
+    if (overCapacity || (w.cap > 0 && c.workloadAfter > w.cap + 1e-9)) {
+      exceptions.push({
+        id: `EXC-CAP-${c.caseId}`, type: 'Capacity Exceeded', severity: 'Critical', caseId: c.caseId, ownerId: w.associate.empId,
+        systemAction: `Allocated to ${w.associate.name} above capacity (${Math.round(w.utilAfter)}%).`,
+        leadAction: 'Rebalance, reassign or authorize overtime.',
+        detail: `All eligible ${c.workflowCategory} associates were at 100%; assigned to the lowest projected utilization.`
+      });
+    }
 
     // Auto-allocate directly into Master Tracker so all charts, capacity, and Reassignment Workbench are live immediately
     state.masterTracker[c.caseId] = {
