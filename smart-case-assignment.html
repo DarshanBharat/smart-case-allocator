@@ -83,7 +83,7 @@
               <span class="hidden sm:inline">Settings</span>
             </button>
 
-            <button onclick="openUploadModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0">
+            <button onclick="openUploadModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0" title="Upload or replace Resource Master, ARGUS Worklist, Master Tracker, or Short Reporting Excel files">
               <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
               <span class="hidden sm:inline">Input Files</span>
             </button>
@@ -93,7 +93,7 @@
               <span class="hidden md:inline">Master Tracker</span>
             </button>
 
-            <button id="btnRunEngine" onclick="runAssignmentEngine()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium transition whitespace-nowrap shrink-0">
+            <button id="btnRunEngine" onclick="runAssignmentEngine()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium transition whitespace-nowrap shrink-0" title="Run the allocation engine now to reconcile the worklist and assign unassigned cases">
               Run
             </button>
           </div>
@@ -124,12 +124,12 @@
       <!-- Contextual Banners -->
       <div id="staleBanner" class="hidden no-print bg-amber-50 border-b border-amber-200 px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
         <div><strong>Auto-assignment paused:</strong> Source worklist is marked stale or failed. Upload a fresh export or authorize a controlled fallback report.</div>
-        <button onclick="approveFallbackReport()" class="px-3 py-1 rounded-md bg-amber-700 hover:bg-amber-800 text-white font-medium">Authorize Fallback</button>
+        <button onclick="approveFallbackReport()" class="px-3 py-1 rounded-md bg-amber-700 hover:bg-amber-800 text-white font-medium" title="Authorize using the flagged stale worklist report and resume case allocation">Authorize Fallback</button>
       </div>
 
       <div id="partialUploadBanner" class="hidden no-print bg-slate-100 border-b border-slate-200 px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
         <span id="partialUploadMsg"></span>
-        <button onclick="openUploadModal()" class="text-slate-900 font-semibold hover:underline">Upload missing file</button>
+        <button onclick="openUploadModal()" class="text-slate-900 font-semibold hover:underline" title="Upload or replace Resource Master, ARGUS Worklist, Master Tracker, or Short Reporting Excel files">Upload missing file</button>
       </div>
 
       <!-- Main Workspace -->
@@ -156,7 +156,7 @@
         <p id="drawerCaseSub" class="text-[11px] text-slate-500 mt-0.5"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button id="drawerFullPageBtn" class="hidden px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">Full View</button>
+        <button id="drawerFullPageBtn" class="hidden px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700" title="Open full case details">Full View</button>
         <button onclick="closeCaseDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Close (Esc)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
@@ -178,7 +178,7 @@
         <p id="assocDrawerSub" class="text-[11px] text-slate-500 mt-0.5"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button id="assocDrawerFilterBtn" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">Filter in Workbench →</button>
+        <button id="assocDrawerFilterBtn" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700" title="Filter Assignment Workbench to show only cases owned by this associate">Filter in Workbench →</button>
         <button onclick="closeAssocDrawer()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Close (Esc)">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
@@ -207,7 +207,7 @@
           <h2 class="text-sm font-semibold text-slate-900">Upload Input Files</h2>
           <p class="text-xs text-slate-500 mt-0.5">Upload your Resource Master, ARGUS Worklist, Master Tracker, and optional Short Reporting file. Files are processed locally in your browser.</p>
         </div>
-        <button onclick="closeUploadModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+        <button onclick="closeUploadModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Close the Upload Input Files window">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
@@ -268,7 +268,7 @@
               <div class="font-semibold text-slate-900">Worklist Column Mapping</div>
               <div id="mapperSubtitle" class="text-[11px] text-slate-500">Verify or adjust detected columns from your uploaded Excel sheet.</div>
             </div>
-            <button onclick="applyWorklistColumnMapping()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Apply Mapping</button>
+            <button onclick="applyWorklistColumnMapping()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Apply the selected worklist column mappings and re-parse the uploaded sheet">Apply Mapping</button>
           </div>
           <div id="columnMapperGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
         </div>
@@ -276,8 +276,8 @@
         <div id="columnMappingFeedback" class="hidden rounded-lg bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1"></div>
       </div>
       <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2 text-xs shrink-0">
-        <button onclick="clearAllData()" class="px-3 py-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 font-medium">Clear Session</button>
-        <button onclick="closeUploadModal()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Done</button>
+        <button onclick="clearAllData()" class="px-3 py-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50 font-medium" title="Clear all uploaded files, assignments, and saved session data from this browser">Clear Session</button>
+        <button onclick="closeUploadModal()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Close the Upload Input Files window">Done</button>
       </div>
     </div>
   </div>
@@ -290,7 +290,7 @@
           <h2 class="text-sm font-semibold text-slate-900">Settings &amp; Parameters</h2>
           <p class="text-xs text-slate-500 mt-0.5">Configure standard shift duration, time per case, and Step 2.1–2.6 filter criteria.</p>
         </div>
-        <button onclick="closeRulesModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">&times;</button>
+        <button onclick="closeRulesModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Close the Settings window without saving changes">&times;</button>
       </div>
       <div class="p-6 space-y-5 overflow-y-auto text-xs">
         <!-- Section A: Run & Shift -->
@@ -326,7 +326,7 @@
         <div class="space-y-3 pt-4 border-t border-slate-100">
           <div class="flex items-center justify-between">
             <div class="font-semibold text-slate-900">Step 2.1 – 2.6 Scope Filter Rules (comma-separated)</div>
-            <button onclick="resetDefaultRules()" class="text-[11px] text-slate-500 hover:text-slate-900 underline">Reset defaults</button>
+            <button onclick="resetDefaultRules()" class="text-[11px] text-slate-500 hover:text-slate-900 underline" title="Restore all screening filters, capacity targets, and priority settings to defaults">Reset defaults</button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -371,12 +371,12 @@
       <div class="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         <div class="flex items-center gap-2">
           <input id="importSettingsFile" type="file" accept=".json" class="hidden" onchange="importSettingsConfig(this.files[0]); this.value='';" />
-          <button type="button" onclick="exportSettingsConfig()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Export Settings (.json)</button>
-          <button type="button" onclick="document.getElementById('importSettingsFile').click()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Import Settings (.json)</button>
+          <button type="button" onclick="exportSettingsConfig()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Download current allocation settings and rules as a JSON backup file">Export Settings (.json)</button>
+          <button type="button" onclick="document.getElementById('importSettingsFile').click()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Load previously exported allocation settings from a JSON file">Import Settings (.json)</button>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="closeRulesModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">Cancel</button>
-          <button onclick="saveRulesAndApply()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Save & Re-run Engine</button>
+          <button onclick="closeRulesModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium" title="Close the Settings window without saving changes">Cancel</button>
+          <button onclick="saveRulesAndApply()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Save updated settings and re-run the allocation engine">Save & Re-run Engine</button>
         </div>
       </div>
     </div>
@@ -390,7 +390,7 @@
           <h3 class="text-sm font-semibold text-slate-900">Manual Assignment Override</h3>
           <p id="ovrSub" class="text-[11px] text-slate-500 mt-0.5"></p>
         </div>
-        <button onclick="closeOverrideModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none">&times;</button>
+        <button onclick="closeOverrideModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none" title="Cancel reassignment and close this dialog">&times;</button>
       </div>
       <div class="p-5 space-y-3.5 text-xs">
         <div class="bg-slate-50 border border-slate-200/80 rounded-lg p-3 grid grid-cols-2 gap-2">
@@ -419,8 +419,8 @@
         </div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 text-xs">
-        <button onclick="closeOverrideModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">Cancel</button>
-        <button onclick="confirmOverride()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Confirm Reassignment</button>
+        <button onclick="closeOverrideModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium" title="Cancel reassignment and close this dialog">Cancel</button>
+        <button onclick="confirmOverride()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Reassign this case to the selected associate and update the Master Tracker">Confirm Reassignment</button>
       </div>
     </div>
   </div>
@@ -433,7 +433,7 @@
           <h2 class="text-sm font-semibold text-slate-900">Send Case Allocation Email (Outlook)</h2>
           <p class="text-xs text-slate-500 mt-0.5">Auto-pulls associate emails from Resource Master and formats today's allocation summary.</p>
         </div>
-        <button onclick="closeEmailModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">&times;</button>
+        <button onclick="closeEmailModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" title="Close the Email Team Leads window">&times;</button>
       </div>
       <div class="p-5 space-y-3.5 text-xs overflow-y-auto">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -476,12 +476,12 @@
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         <span class="text-[11px] text-slate-500">Use <strong>Outlook Draft (.eml)</strong> to open Outlook with the Excel already attached.</span>
         <div class="flex flex-wrap items-center gap-2">
-          <button onclick="copyEmailTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Copy</button>
-          <button onclick="downloadOutlookEmlWithExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-medium">
+          <button onclick="copyEmailTemplate()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Copy the email body text to your clipboard">Copy</button>
+          <button onclick="downloadOutlookEmlWithExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 font-medium" title="Download a ready-to-send Outlook draft (.eml) with the allocation Excel file attached">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
             Outlook Draft (.eml + Excel)
           </button>
-          <button onclick="launchOutlookMailto()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium">
+          <button onclick="launchOutlookMailto()" class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium" title="Open a new Outlook email pre-filled with recipients, subject, and body">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
             Open in Outlook
           </button>
@@ -495,7 +495,7 @@
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <h3 class="text-sm font-semibold text-slate-900">Correct Missing Source Data</h3>
-        <button onclick="closeMissingDataModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none">&times;</button>
+        <button onclick="closeMissingDataModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none" title="Cancel editing missing case fields and close this dialog">&times;</button>
       </div>
       <div class="p-5 space-y-3 text-xs">
         <div id="mdCaseLabel" class="font-semibold text-slate-900"></div>
@@ -512,8 +512,8 @@
         </div>
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 text-xs">
-        <button onclick="closeMissingDataModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium">Cancel</button>
-        <button onclick="saveMissingDataFix()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Save & Re-evaluate</button>
+        <button onclick="closeMissingDataModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium" title="Cancel editing missing case fields and close this dialog">Cancel</button>
+        <button onclick="saveMissingDataFix()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Save the corrected case fields and re-evaluate priority and allocation">Save & Re-evaluate</button>
       </div>
     </div>
   </div>
@@ -2083,11 +2083,11 @@ function openCaseDrawer(caseId) {
 
   const footer = document.getElementById('drawerFooter');
   footer.innerHTML = isExcluded
-    ? `<span class="text-slate-500">Out-of-scope case</span><button onclick="closeCaseDrawer()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Close</button>`
+    ? `<span class="text-slate-500">Out-of-scope case</span><button onclick="closeCaseDrawer()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium" title="Close the case details panel">Close</button>`
     : `<span class="text-slate-500">Owner: <strong class="text-slate-900">${escHtml(c.currentOwnerName || c.recommendedOwnerName || 'Held')}</strong></span>
        <div class="flex items-center gap-2">
-         <button onclick="openOverrideModal('${c.caseId}')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium">Override</button>
-         ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}'); openCaseDrawer('${c.caseId}')" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Approve</button>` : ''}
+         <button onclick="openOverrideModal('${c.caseId}')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Manually reassign or override the owner for this case">Override</button>
+         ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}'); openCaseDrawer('${c.caseId}')" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Approve this recommended assignment and save it to the Master Tracker">Approve</button>` : ''}
        </div>`;
 
   document.getElementById('caseDrawerBackdrop').classList.remove('hidden');
@@ -2126,7 +2126,7 @@ function openAssocDrawer(empId) {
   document.getElementById('assocDrawerBody').innerHTML = `
     <div class="flex items-center justify-between gap-2 pb-1">
       <div class="text-[11px] text-slate-500 truncate">${escHtml(a.tcsEmail || a.gskEmail || a.email || 'No email in Resource Master')}</div>
-      <button onclick="openSingleAssociateOutlook('${a.empId}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium shrink-0">
+      <button onclick="openSingleAssociateOutlook('${a.empId}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium shrink-0" title="Open Outlook to email this associate their allocated cases">
         <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
         Email in Outlook
       </button>
@@ -2163,14 +2163,14 @@ function openAssocDrawer(empId) {
             const cQC = c.mtWorkflow === 'QC';
             return `<tr class="hover:bg-slate-50/80">
               <td class="px-3 py-2.5">
-                <button onclick="closeAssocDrawer(); openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left">${escHtml(c.caseId)}</button>
+                <button onclick="closeAssocDrawer(); openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left" title="Open detailed priority, due dates, and eligibility breakdown for this case">${escHtml(c.caseId)}</button>
                 <div class="text-[11px] text-slate-500">${escHtml(c.studyId || '—')} • ${escHtml(c.product || '—')}</div>
               </td>
               <td class="px-3 py-2.5"><span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${cQC?'bg-violet-50 text-violet-700 border border-violet-200':'bg-blue-50 text-blue-700 border border-blue-200'}">${cQC?'QC':'DE'}</span></td>
               <td class="px-3 py-2.5">${priorityBadge(c.priority, c.tieBreakRank)}</td>
               <td class="px-3 py-2.5">${dueBadge(c.dueRiskLabel, c.dueRiskTone)}</td>
               <td class="px-3 py-2.5 text-[11px] text-slate-600">${escHtml(c.mtStatus)}</td>
-              <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="closeAssocDrawer(); openCaseDrawer('${c.caseId}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700">Open Case</button><button onclick="closeAssocDrawer(); openOverrideModal('${c.caseId}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-800">Reassign</button></td>
+              <td class="px-3 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="closeAssocDrawer(); openCaseDrawer('${c.caseId}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-700" title="Open detailed priority, due dates, and eligibility breakdown for this case">Open Case</button><button onclick="closeAssocDrawer(); openOverrideModal('${c.caseId}')" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-800" title="Manually reassign this case to another eligible associate">Reassign</button></td>
             </tr>`;
           }).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">No cases currently assigned to ${escHtml(a.name)}.</td></tr>`}
         </tbody>
@@ -2425,8 +2425,8 @@ function refreshEmailExcelPreview() {
   const showSummary = !activePerson;
 
   const tabsHtml = [
-    `<button type="button" onclick="setEmailPreviewSheet('Summary')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${showSummary ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">Summary</button>`,
-    ...personSheets.map(ps => `<button type="button" onclick="setEmailPreviewSheet('${escHtml(ps.sheetName.replace(/'/g, "\\'"))}')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${activeSheet === ps.sheetName ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}">${escHtml(ps.sheetName)} (${ps.rows.length})</button>`)
+    `<button type="button" onclick="setEmailPreviewSheet('Summary')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${showSummary ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}" title="Preview the Summary sheet of the allocation Excel workbook">Summary</button>`,
+    ...personSheets.map(ps => `<button type="button" onclick="setEmailPreviewSheet('${escHtml(ps.sheetName.replace(/'/g, "\\'"))}')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${activeSheet === ps.sheetName ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}" title="Preview this sheet of the allocation Excel workbook">${escHtml(ps.sheetName)} (${ps.rows.length})</button>`)
   ].join('');
 
   const tableHtml = showSummary ? `
@@ -2468,7 +2468,7 @@ function refreshEmailExcelPreview() {
         <span class="font-medium text-slate-800">${escHtml(fname)}</span>
         <span class="text-slate-400">• ${1 + personSheets.length} sheets (Summary + ${personSheets.length} people)</span>
       </div>
-      <button type="button" onclick="downloadAllocationExcelOnly()" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 shrink-0">Download Excel (.xlsx)</button>
+      <button type="button" onclick="downloadAllocationExcelOnly()" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 shrink-0" title="Download the allocation Excel workbook without opening Outlook">Download Excel (.xlsx)</button>
     </div>
     <div class="px-3 py-2 bg-slate-50/50 border-b border-slate-100 flex items-center gap-1.5 overflow-x-auto">${tabsHtml}</div>
     <div class="overflow-x-auto max-h-40">${tableHtml}</div>
@@ -2497,7 +2497,7 @@ function refreshEmailTemplate() {
 
   const chipsEl = document.getElementById('emailAssocChips');
   const missingEmailsWarn = (!assocEmails.length && podAssocs.length)
-    ? `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><span>No email addresses found on loaded associates (cached from before this update).</span><button type="button" onclick="closeEmailModal(); openUploadModal();" class="px-2.5 py-1 rounded bg-amber-700 hover:bg-amber-800 text-white font-medium shrink-0">Re-upload Resource Master</button></div>`
+    ? `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center justify-between gap-2"><span>No email addresses found on loaded associates (cached from before this update).</span><button type="button" onclick="closeEmailModal(); openUploadModal();" class="px-2.5 py-1 rounded bg-amber-700 hover:bg-amber-800 text-white font-medium shrink-0" title="Close email popup and upload an updated Resource Master with email addresses">Re-upload Resource Master</button></div>`
     : '';
   if (lead === 'ALL' && leads.length) {
     chipsEl.innerHTML = `
@@ -2661,7 +2661,7 @@ function renderCommandResults(query) {
 
   const shown = items.slice(0, 12);
   document.getElementById('cmdResults').innerHTML = shown.map(it => `
-    <button onclick="${it.fn}" class="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 text-left">
+    <button onclick="${it.fn}" class="w-full px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 text-left" title="Jump to this item">
       <div><div class="font-medium text-slate-900">${escHtml(it.title)}</div><div class="text-[11px] text-slate-400">${escHtml(it.sub)}</div></div>
       <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">${escHtml(it.type)}</span>
     </button>
@@ -3669,8 +3669,8 @@ function renderDashboard(el) {
             <div class="text-slate-700"><strong class="text-slate-900">${pendingRec} recommended case${pendingRec===1?'':'s'}</strong> matched across <strong class="text-slate-900">${pendingAssocs}</strong> approved associate${pendingAssocs===1?'':'s'} — review in Workbench or approve to commit to Master Tracker.</div>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <button onclick="setView('workbench')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition">Review Workbench</button>
-            <button onclick="state.selectedWorkbenchIds.clear(); bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium transition">Approve All (${pendingRec})</button>
+            <button onclick="setView('workbench')" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition" title="Scroll to the Assignment & Reassignment Workbench">Review Workbench</button>
+            <button onclick="state.selectedWorkbenchIds.clear(); bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium transition" title="Approve all recommended assignments and commit them to the Master Tracker">Approve All (${pendingRec})</button>
           </div>
         </div>
       ` : ''}
@@ -3740,13 +3740,13 @@ function renderDashboard(el) {
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="flex items-center gap-2">
               <h3 class="text-xs font-semibold text-slate-900">Associate Workload Balance${state.podLeadFilter!=='ALL'?` (${escHtml(state.podLeadFilter)})`:''}</h3>
-              ${state.podLeadFilter!=='ALL' ? `<button onclick="state.podLeadFilter='ALL'; renderAll()" class="text-[10.5px] text-slate-600 hover:text-slate-900 hover:underline font-medium">Clear filter ×</button>` : ''}
+              ${state.podLeadFilter!=='ALL' ? `<button onclick="state.podLeadFilter='ALL'; renderAll()" class="text-[10.5px] text-slate-600 hover:text-slate-900 hover:underline font-medium" title="Clear the selected Team Lead filter to show all associates">Clear filter ×</button>` : ''}
             </div>
             <div class="flex items-center gap-2.5 text-[10.5px] text-slate-500">
               <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200/80" title="Filter workload chart by workflow">
-                <button onclick="state.workloadWfFilter='ALL'; renderAll()" class="px-2 py-0.5 rounded font-medium transition ${wlFilter==='ALL'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">All</button>
-                <button onclick="state.workloadWfFilter='Data Entry'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>DE</button>
-                <button onclick="state.workloadWfFilter='QC'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
+                <button onclick="state.workloadWfFilter='ALL'; renderAll()" class="px-2 py-0.5 rounded font-medium transition ${wlFilter==='ALL'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}" title="Show both Data Entry and QC associates in the workload chart">All</button>
+                <button onclick="state.workloadWfFilter='Data Entry'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}" title="Show only Data Entry associates in the workload chart"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>DE</button>
+                <button onclick="state.workloadWfFilter='QC'; renderAll()" class="px-2 py-0.5 rounded font-medium transition inline-flex items-center gap-1 ${wlFilter==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}" title="Show only QC associates in the workload chart"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
               </div>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-red-600"></span>P1</span>
               <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-amber-500"></span>P2</span>
@@ -3767,7 +3767,7 @@ function renderDashboard(el) {
                 <svg class="w-3.5 h-3.5 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
                 Excel
               </button>
-              <button onclick="openEmailModal(state.podLeadFilter)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition">
+              <button onclick="openEmailModal(state.podLeadFilter)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium transition" title="Open the email preview and Outlook sender for the selected Team Lead(s)">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                 Email Leads
               </button>
@@ -3787,7 +3787,7 @@ function renderDashboard(el) {
                     <td class="px-4 py-2.5 text-center tabular-nums text-slate-700">${Math.floor(p.cap)}</td>
                     <td class="px-4 py-2.5 text-center tabular-nums font-medium text-slate-900">${Math.floor(p.load)}${p.prop > 0 ? ` <span class="text-indigo-600 font-normal">+${Math.floor(p.prop)}</span>` : ''}</td>
                     <td class="px-4 py-2.5 text-center tabular-nums font-medium ${p.projUtil>95?'text-red-700':p.prop>0?'text-indigo-700':'text-slate-700'}">${Math.round(p.prop > 0 ? p.projUtil : p.util)}%</td>
-                    <td class="px-3 py-2.5 text-center whitespace-nowrap space-x-1"><button onclick="event.stopPropagation(); downloadTeamAllocationExcel('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium">Excel</button><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium">Email</button></td>
+                    <td class="px-3 py-2.5 text-center whitespace-nowrap space-x-1"><button onclick="event.stopPropagation(); downloadTeamAllocationExcel('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-medium" title="Download the allocation Excel workbook for this Team Lead and their team">Excel</button><button onclick="event.stopPropagation(); openEmailModal('${escHtml(p.lead)}')" class="px-2 py-1 rounded border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 text-[11px] font-medium" title="Open the email preview and Outlook sender for the selected Team Lead(s)">Email</button></td>
                   </tr>
                 `).join('') || `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-400">Upload Resource Master to view team lead summary.</td></tr>`}
               </tbody>
@@ -3957,22 +3957,22 @@ function renderWorkbench(el) {
     <div class="space-y-3.5">
       <!-- Priority Band Summary Pills (Combined Prioritization Sheet) -->
       <div class="flex flex-wrap items-center gap-2 text-xs">
-        <button onclick="state.workbenchFilter.priority='ALL'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium transition ${f.priority==='ALL'?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}">All (${baseRows.length})</button>
-        <button onclick="state.workbenchFilter.priority=state.workbenchFilter.priority==='P1'?'ALL':'P1'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.priority==='P1'?'bg-red-600 text-white border-red-600':'bg-red-50/70 text-red-700 border-red-200 hover:bg-red-100/70'}"><span class="w-1.5 h-1.5 rounded-full ${f.priority==='P1'?'bg-white':'bg-red-600'}"></span>P1 Critical (${p1Cnt})</button>
-        <button onclick="state.workbenchFilter.priority=state.workbenchFilter.priority==='P2'?'ALL':'P2'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.priority==='P2'?'bg-amber-600 text-white border-amber-600':'bg-amber-50/70 text-amber-800 border-amber-200 hover:bg-amber-100/70'}"><span class="w-1.5 h-1.5 rounded-full ${f.priority==='P2'?'bg-white':'bg-amber-500'}"></span>P2 Medium (${p2Cnt})</button>
-        <button onclick="state.workbenchFilter.priority=state.workbenchFilter.priority==='P3'?'ALL':'P3'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.priority==='P3'?'bg-emerald-700 text-white border-emerald-700':'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70'}"><span class="w-1.5 h-1.5 rounded-full ${f.priority==='P3'?'bg-white':'bg-emerald-600'}"></span>P3 Standard (${p3Cnt})</button>
+        <button onclick="state.workbenchFilter.priority='ALL'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium transition ${f.priority==='ALL'?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}" title="Show cases from all priority bands (P1, P2, and P3)">All (${baseRows.length})</button>
+        <button onclick="state.workbenchFilter.priority=state.workbenchFilter.priority==='P1'?'ALL':'P1'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.priority==='P1'?'bg-red-600 text-white border-red-600':'bg-red-50/70 text-red-700 border-red-200 hover:bg-red-100/70'}" title="Filter workbench to show only P1 Critical cases"><span class="w-1.5 h-1.5 rounded-full ${f.priority==='P1'?'bg-white':'bg-red-600'}"></span>P1 Critical (${p1Cnt})</button>
+        <button onclick="state.workbenchFilter.priority=state.workbenchFilter.priority==='P2'?'ALL':'P2'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.priority==='P2'?'bg-amber-600 text-white border-amber-600':'bg-amber-50/70 text-amber-800 border-amber-200 hover:bg-amber-100/70'}" title="Filter workbench to show only P2 Medium cases"><span class="w-1.5 h-1.5 rounded-full ${f.priority==='P2'?'bg-white':'bg-amber-500'}"></span>P2 Medium (${p2Cnt})</button>
+        <button onclick="state.workbenchFilter.priority=state.workbenchFilter.priority==='P3'?'ALL':'P3'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.priority==='P3'?'bg-emerald-700 text-white border-emerald-700':'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-100/70'}" title="Filter workbench to show only P3 Standard cases"><span class="w-1.5 h-1.5 rounded-full ${f.priority==='P3'?'bg-white':'bg-emerald-600'}"></span>P3 Standard (${p3Cnt})</button>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Filter Assignment Workbench by workflow">
-            <button onclick="state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${wfSel==='ALL'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">All</button>
-            <button onclick="state.workbenchFilter.workflow='Data Entry'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>Data Entry</button>
-            <button onclick="state.workbenchFilter.workflow='QC'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
+            <button onclick="state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${wfSel==='ALL'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}" title="Show both Data Entry and QC cases in the workbench">All</button>
+            <button onclick="state.workbenchFilter.workflow='Data Entry'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}" title="Filter workbench to show only Data Entry cases"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>Data Entry</button>
+            <button onclick="state.workbenchFilter.workflow='QC'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}" title="Filter workbench to show only QC cases"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
           </div>
           <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Switch displayed due date (does not change priority or allocation)">
-            <button onclick="state.workbenchDateMode='regulatory'; saveSession(); renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${(state.workbenchDateMode||'regulatory')==='regulatory'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">Regulatory Date</button>
-            <button onclick="state.workbenchDateMode='short'; saveSession(); renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.workbenchDateMode==='short'?'bg-white text-indigo-700 shadow-sm':'text-slate-600 hover:text-indigo-700'}">Short Reporting Date</button>
+            <button onclick="state.workbenchDateMode='regulatory'; saveSession(); renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${(state.workbenchDateMode||'regulatory')==='regulatory'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}" title="Display the standard Regulatory Due Date from the ARGUS Worklist">Regulatory Date</button>
+            <button onclick="state.workbenchDateMode='short'; saveSession(); renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.workbenchDateMode==='short'?'bg-white text-indigo-700 shadow-sm':'text-slate-600 hover:text-indigo-700'}" title="Display Short Reporting Date (Aware Date + earliest Col K days > 0) without changing priority or allocation">Short Reporting Date</button>
           </div>
           <input id="wbSearchInput" type="text" value="${escHtml(f.search)}" oninput="state.workbenchFilter.search=this.value; preserveFocusRender('wbSearchInput', ()=>renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent')))"
                  placeholder="Search case, study, product, associate..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-56">
@@ -3990,17 +3990,17 @@ function renderWorkbench(el) {
             <option value="HELD" ${f.status==='HELD'?'selected':''}>Held</option>
           </select>
           <button onclick="state.workbenchFilter.showDedicatedPanel=!state.workbenchFilter.showDedicatedPanel; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
-                  class="px-2.5 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.showDedicatedPanel||extraCount?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}">
+                  class="px-2.5 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.showDedicatedPanel||extraCount?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}" title="Toggle advanced filters and dedicated bulk assignment controls">
             <span>Filters & Dedicated</span>
             ${extraCount ? `<span class="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">${extraCount}</span>` : ''}
           </button>
-          ${f.dueBucket !== 'ALL' ? `<button onclick="state.workbenchFilter.dueBucket='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium">Due: ${escHtml(f.dueBucket)} &times;</button>` : ''}
-          ${f.workflowState && f.workflowState !== 'ALL' ? `<button onclick="state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-medium">Workflow: ${escHtml(f.workflowState)} &times;</button>` : ''}
+          ${f.dueBucket !== 'ALL' ? `<button onclick="state.workbenchFilter.dueBucket='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium" title="Clear the active due-date bucket filter">Due: ${escHtml(f.dueBucket)} &times;</button>` : ''}
+          ${f.workflowState && f.workflowState !== 'ALL' ? `<button onclick="state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-medium" title="Clear the active workflow state filter">Workflow: ${escHtml(f.workflowState)} &times;</button>` : ''}
         </div>
         <div class="flex items-center gap-2 text-xs">
-          ${pendingRec > 0 ? `<button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Pending (${pendingRec})`}</button>` : ''}
+          ${pendingRec > 0 ? `<button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Approve selected or pending recommended assignments and commit them to the Master Tracker">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Pending (${pendingRec})`}</button>` : ''}
           <button onclick="state.workbenchFilter.showReassignPanel=!state.workbenchFilter.showReassignPanel; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
-                  class="px-3.5 py-1.5 rounded-lg font-medium transition ${f.showReassignPanel?'bg-indigo-600 text-white':'bg-slate-900 hover:bg-slate-800 text-white'}">Bulk Reassign</button>
+                  class="px-3.5 py-1.5 rounded-lg font-medium transition ${f.showReassignPanel?'bg-indigo-600 text-white':'bg-slate-900 hover:bg-slate-800 text-white'}" title="Toggle the bulk reassignment panel to move cases between associates">Bulk Reassign</button>
         </div>
       </div>
 
@@ -4024,7 +4024,7 @@ function renderWorkbench(el) {
               </select>
             </div>
             <div class="flex items-center justify-end gap-2">
-              <button onclick="executeWorkbenchBulkReassign()" class="w-full md:w-auto px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Reassign ${state.selectedWorkbenchIds.size ? `Selected (${reassignCount})` : `Filtered (${reassignCount})`}</button>
+              <button onclick="executeWorkbenchBulkReassign()" class="w-full md:w-auto px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Reassign all selected (or filtered) assigned cases to eligible associates">Reassign ${state.selectedWorkbenchIds.size ? `Selected (${reassignCount})` : `Filtered (${reassignCount})`}</button>
             </div>
           </div>
           ${state.lastNotificationPreview ? `<div class="bg-white rounded-lg border border-indigo-100 p-3 text-[11px] text-slate-600 space-y-0.5"><div class="font-semibold text-slate-900">Notification Summary Logged (${escHtml(state.lastNotificationPreview.trigger)})</div><div>Previous owner(s) <strong>${escHtml(state.lastNotificationPreview.fromName)}</strong> relieved of ${state.lastNotificationPreview.items.length} case(s) → ${state.lastNotificationPreview.items.slice(0, 8).map(i=>`${i.caseId} → ${i.toName}`).join(', ')}${state.lastNotificationPreview.items.length>8?` +${state.lastNotificationPreview.items.length-8} more`:''}.</div></div>` : ''}
@@ -4036,9 +4036,9 @@ function renderWorkbench(el) {
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-slate-500 font-medium mr-1">Presets:</span>
-              ${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU'].map(p => `<button onclick="applyWorkbenchPreset('${p}')" class="px-2.5 py-1 rounded-lg border ${f.tag===p?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium">${p}</button>`).join('')}
-              <button onclick="applyWorkbenchPreset('YES_OR_BLANK')" class="px-2.5 py-1 rounded-lg border ${f.causality==='YES_OR_BLANK'?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium">Yes / Blank Causality</button>
-              <button onclick="applyWorkbenchPreset('RESET')" class="px-2 py-1 text-slate-500 hover:text-slate-900">Clear filters</button>
+              ${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU'].map(p => `<button onclick="applyWorkbenchPreset('${p}')" class="px-2.5 py-1 rounded-lg border ${f.tag===p?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium" title="Filter cases matching this dedicated category preset">${p}</button>`).join('')}
+              <button onclick="applyWorkbenchPreset('YES_OR_BLANK')" class="px-2.5 py-1 rounded-lg border ${f.causality==='YES_OR_BLANK'?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium" title="Filter cases where Causality is Yes or Blank">Yes / Blank Causality</button>
+              <button onclick="applyWorkbenchPreset('RESET')" class="px-2 py-1 text-slate-500 hover:text-slate-900" title="Clear all advanced filters and pasted case/study IDs">Clear filters</button>
             </div>
             <span class="text-[11px] text-slate-500">${rows.length} matching case${rows.length===1?'':'s'}</span>
           </div>
@@ -4060,10 +4060,10 @@ function renderWorkbench(el) {
                 <select id="dedTargetTag" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white"><option value="Safety Acquisition">Safety Acquisition</option><option value="Line Listing">Line Listing</option><option value="Bulk Corrections">Bulk Corrections</option><option value="EOSU">EOSU</option><option value="Yes/Blank Causality">Yes or Blank Causality</option></select>
                 <label class="flex items-center gap-2 text-slate-600 cursor-pointer"><input id="dedSaveRule" type="checkbox" class="rounded border-slate-300"><span>Save Study/Case list as persistent rule</span></label>
               </div>
-              <button onclick="executeDedicatedBulkAssign()" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Assign ${state.selectedWorkbenchIds.size ? `Selected (${dedAssignCount})` : `Filtered (${dedAssignCount})`}</button>
+              <button onclick="executeDedicatedBulkAssign()" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Assign all matched cases to the selected dedicated associate">Assign ${state.selectedWorkbenchIds.size ? `Selected (${dedAssignCount})` : `Filtered (${dedAssignCount})`}</button>
             </div>
           </div>
-          ${state.dedicatedRules.length ? `<div class="pt-1 flex flex-wrap items-center gap-1.5"><span class="font-medium text-slate-500">Saved Rules:</span>${state.dedicatedRules.map(r => { const a = state.associates.find(x => x.empId === r.associateId); return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-800 text-[11px]"><strong>${escHtml(r.pattern)}</strong> → ${escHtml(a ? a.name : r.associateId)} <button onclick="removeDedicatedRule('${r.id}')" class="text-slate-400 hover:text-red-600">&times;</button></span>`; }).join('')}</div>` : ''}
+          ${state.dedicatedRules.length ? `<div class="pt-1 flex flex-wrap items-center gap-1.5"><span class="font-medium text-slate-500">Saved Rules:</span>${state.dedicatedRules.map(r => { const a = state.associates.find(x => x.empId === r.associateId); return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-800 text-[11px]"><strong>${escHtml(r.pattern)}</strong> → ${escHtml(a ? a.name : r.associateId)} <button onclick="removeDedicatedRule('${r.id}')" class="text-slate-400 hover:text-red-600" title="Remove this saved dedicated routing rule">&times;</button></span>`; }).join('')}</div>` : ''}
         </div>
       ` : ''}
 
@@ -4119,7 +4119,7 @@ function renderWorkbench(el) {
                       <td class="px-3.5 py-3"><input type="checkbox" ${state.selectedWorkbenchIds.has(c.caseId)?'checked':''} onchange="toggleWorkbenchCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td>
                       <td class="px-3.5 py-3">
                         <div class="flex items-center gap-1.5">
-                          <button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left">${escHtml(c.caseId)}</button>
+                          <button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline text-left" title="Open detailed screening, priority triggers, due dates, and eligibility breakdown for this case">${escHtml(c.caseId)}</button>
                           ${wfPill}
                           ${c.tag ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600">${escHtml(c.tag)}</span>` : ''}
                         </div>
@@ -4138,9 +4138,9 @@ function renderWorkbench(el) {
                       ${replCell}
                       <td class="px-3.5 py-3">${impactCell}</td>
                       <td class="px-3.5 py-3 text-right whitespace-nowrap space-x-1">
-                        ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}')" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium">Approve</button>` : ''}
-                        <button onclick="openCaseDrawer('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium">Open Case</button>
-                        <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium">Reassign</button>
+                        ${!c.alreadyAssigned && c.recommendedOwnerId ? `<button onclick="approveCase('${c.caseId}')" class="px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-medium" title="Approve this recommended assignment and save it to the Master Tracker">Approve</button>` : ''}
+                        <button onclick="openCaseDrawer('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-medium" title="Open detailed screening, priority triggers, due dates, and eligibility breakdown for this case">Open Case</button>
+                        <button onclick="openOverrideModal('${c.caseId}')" class="px-2.5 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-[11px] font-medium" title="Manually reassign or override the owner for this case">Reassign</button>
                       </td>
                     </tr>
                   `;
@@ -4190,9 +4190,9 @@ function renderDedicatedView(el) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
         <span class="text-slate-500 mr-1">Presets:</span>
-        ${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU'].map(p => `<button onclick="applyDedicatedPreset('${p}')" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium">${p}</button>`).join('')}
-        <button onclick="applyDedicatedPreset('YES_OR_BLANK')" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium">Yes / Blank Causality</button>
-        <button onclick="applyDedicatedPreset('RESET')" class="px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-900">Clear</button>
+        ${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU'].map(p => `<button onclick="applyDedicatedPreset('${p}')" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium" title="Filter cases matching this dedicated category preset">${p}</button>`).join('')}
+        <button onclick="applyDedicatedPreset('YES_OR_BLANK')" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium" title="Filter cases where Causality is Yes or Blank">Yes / Blank Causality</button>
+        <button onclick="applyDedicatedPreset('RESET')" class="px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-900" title="Clear all advanced filters and pasted case/study IDs">Clear</button>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200/80 p-4 space-y-3 text-xs">
@@ -4216,17 +4216,17 @@ function renderDedicatedView(el) {
             <div><label class="block text-slate-600 mb-1">Requirement</label><select id="dedTargetTag" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white"><option value="Safety Acquisition">Safety Acquisition</option><option value="Line Listing">Line Listing</option><option value="Bulk Corrections">Bulk Corrections</option><option value="EOSU">EOSU</option><option value="Yes/Blank Causality">Yes or Blank Causality</option></select></div>
             <label class="flex items-center gap-2 text-slate-600 cursor-pointer"><input id="dedSaveRule" type="checkbox" class="rounded border-slate-300"><span>Save Study/Case list as persistent rule</span></label>
           </div>
-          <button onclick="executeDedicatedBulkAssign()" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Assign Matched (<span id="dedMatchCount">${list.length}</span>)</button>
+          <button onclick="executeDedicatedBulkAssign()" class="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Assign all matched cases to the selected dedicated associate">Assign Matched (<span id="dedMatchCount">${list.length}</span>)</button>
         </div>
       </div>
-      ${state.dedicatedRules.length ? `<div class="bg-white rounded-xl border border-slate-200/80 p-3 flex flex-wrap items-center gap-2 text-xs"><span class="font-medium text-slate-500">Saved Rules:</span>${state.dedicatedRules.map(r => { const a = state.associates.find(x => x.empId === r.associateId); return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px]"><strong>${escHtml(r.pattern)}</strong> → ${escHtml(a ? a.name : r.associateId)} <button onclick="removeDedicatedRule('${r.id}')" class="text-slate-400 hover:text-red-600">&times;</button></span>`; }).join('')}</div>` : ''}
+      ${state.dedicatedRules.length ? `<div class="bg-white rounded-xl border border-slate-200/80 p-3 flex flex-wrap items-center gap-2 text-xs"><span class="font-medium text-slate-500">Saved Rules:</span>${state.dedicatedRules.map(r => { const a = state.associates.find(x => x.empId === r.associateId); return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px]"><strong>${escHtml(r.pattern)}</strong> → ${escHtml(a ? a.name : r.associateId)} <button onclick="removeDedicatedRule('${r.id}')" class="text-slate-400 hover:text-red-600" title="Remove this saved dedicated routing rule">&times;</button></span>`; }).join('')}</div>` : ''}
       <div id="dedTableContainer" class="bg-white rounded-xl border border-slate-200/80 overflow-hidden">${buildDedicatedTableHTML(list)}</div>
     </div>
   `;
 }
 function renderDedicatedTableOnly() { const list = getFilteredDedicatedCases(); const cnt = document.getElementById('dedMatchCount'); if (cnt) cnt.textContent = list.length; const cont = document.getElementById('dedTableContainer'); if (cont) cont.innerHTML = buildDedicatedTableHTML(list); }
 function buildDedicatedTableHTML(list) {
-  return `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Case ID</th><th class="px-3.5 py-2.5">Study ID</th><th class="px-3.5 py-2.5">Product</th><th class="px-3.5 py-2.5">Priority</th><th class="px-3.5 py-2.5">Causality</th><th class="px-3.5 py-2.5">Category</th><th class="px-3.5 py-2.5">Due (Reg/KPI)</th><th class="px-3.5 py-2.5">Owner</th></tr></thead><tbody class="divide-y divide-slate-100">${list.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline">${escHtml(c.caseId)}</button></td><td class="px-3.5 py-2.5 font-mono text-[11px]">${escHtml(c.studyId||'—')}</td><td class="px-3.5 py-2.5">${escHtml(c.product||'—')}</td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)}</td><td class="px-3.5 py-2.5">${escHtml(c.causality||'(blank)')}</td><td class="px-3.5 py-2.5">${escHtml(c.tag||'—')}</td><td class="px-3.5 py-2.5 tabular-nums text-[11px]">${c.regDueDate||'—'} / ${c.kpiDueDate||'—'}</td><td class="px-3.5 py-2.5 font-medium">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}${c.plannedQcOwnerName && c.workflowCategory==='Data Entry' ? `<div class="text-[11px] text-indigo-600 font-normal">QC later: ${escHtml(c.plannedQcOwnerName)}</div>` : ''}</td></tr>`).join('')}${!list.length?'<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">No matching cases.</td></tr>':''}</tbody></table></div>`;
+  return `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5">Case ID</th><th class="px-3.5 py-2.5">Study ID</th><th class="px-3.5 py-2.5">Product</th><th class="px-3.5 py-2.5">Priority</th><th class="px-3.5 py-2.5">Causality</th><th class="px-3.5 py-2.5">Category</th><th class="px-3.5 py-2.5">Due (Reg/KPI)</th><th class="px-3.5 py-2.5">Owner</th></tr></thead><tbody class="divide-y divide-slate-100">${list.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-semibold text-slate-900 hover:underline" title="Open detailed screening, priority triggers, due dates, and eligibility breakdown for this case">${escHtml(c.caseId)}</button></td><td class="px-3.5 py-2.5 font-mono text-[11px]">${escHtml(c.studyId||'—')}</td><td class="px-3.5 py-2.5">${escHtml(c.product||'—')}</td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)}</td><td class="px-3.5 py-2.5">${escHtml(c.causality||'(blank)')}</td><td class="px-3.5 py-2.5">${escHtml(c.tag||'—')}</td><td class="px-3.5 py-2.5 tabular-nums text-[11px]">${c.regDueDate||'—'} / ${c.kpiDueDate||'—'}</td><td class="px-3.5 py-2.5 font-medium">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}${c.plannedQcOwnerName && c.workflowCategory==='Data Entry' ? `<div class="text-[11px] text-indigo-600 font-normal">QC later: ${escHtml(c.plannedQcOwnerName)}</div>` : ''}</td></tr>`).join('')}${!list.length?'<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">No matching cases.</td></tr>':''}</tbody></table></div>`;
 }
 
 function renderCaseDetail(el) {
@@ -4238,7 +4238,7 @@ function renderCaseDetail(el) {
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div class="flex items-center gap-2"><span class="text-slate-500">Case:</span><select onchange="state.selectedCaseId=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 font-medium">${all.map(x=>`<option value="${x.caseId}" ${x.caseId===c.caseId?'selected':''}>${x.caseId} (${x.priority})</option>`).join('')}</select></div>
-        <button onclick="openOverrideModal('${c.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Override Owner</button>
+        <button onclick="openOverrideModal('${c.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Manually reassign or override the owner for this case">Override Owner</button>
       </div>
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 text-xs">
         <div class="bg-white rounded-xl border border-slate-200/80 p-4 space-y-2"><div class="font-semibold text-slate-900 pb-1 border-b border-slate-100">Source Attributes</div><div class="grid grid-cols-2 gap-y-1.5"><span class="text-slate-500">Case ID</span><span class="font-mono font-medium">${escHtml(c.caseId)}</span><span class="text-slate-500">Study ID</span><span class="font-mono">${escHtml(c.studyId||'Missing')}</span><span class="text-slate-500">Product</span><span>${escHtml(c.product||'—')}</span><span class="text-slate-500">Report Type</span><span>${escHtml(c.reportType||'—')}</span><span class="text-slate-500">Clinical Class</span><span>${escHtml(c.clinicalClass||'(blank)')}</span><span class="text-slate-500">Workflow</span><span>${escHtml(c.workflowState||'—')}</span><span class="text-slate-500">E2B Partner</span><span>${escHtml(c.e2bPartner||c.e2bCompanyRef||'—')}</span><span class="text-slate-500">Causality</span><span>${escHtml(c.causality||'(blank)')}</span></div></div>
@@ -4285,7 +4285,7 @@ function renderCapacityView(el) {
           const deCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'Data Entry').length;
           const qcCnt = owned.filter(c => state.masterTracker[c.caseId].workflow === 'QC').length;
           const st = a.unplannedLeave ? '<span class="text-red-700 font-medium">Unplanned Leave</span>' : a.status === 'Active' ? '<span class="text-emerald-700 font-medium">Active</span>' : a.status === 'Notice Period' ? `<span class="text-amber-700 font-medium">Notice${a.lwd?` (${a.lwd})`:''}</span>` : '<span class="text-slate-500">Long Leave</span>';
-          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span></td><td class="px-3.5 py-2.5 text-center tabular-nums ${(a.fte ?? 1) < 1 ? 'text-amber-700 font-semibold' : 'text-slate-600'}">${(a.fte ?? 1).toFixed(2)}</td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.floor(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.floor(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.floor(prop)}</span>` : ''}${(resMap[a.empId]||0) > 0 ? ` <span class="text-violet-600" title="Additional QC cases coming from Data Entry">+${resMap[a.empId]} from DE</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.floor(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
+          return `<tr class="hover:bg-slate-50/80 ${a.unplannedLeave||a.restricted?'bg-red-50/20':''}"><td class="px-3.5 py-2.5"><button onclick="openAssocDrawer('${a.empId}')" class="font-medium text-slate-900 hover:text-blue-700 hover:underline text-left" title="View this associate’s allocated cases, workload details, and quick email option">${escHtml(a.name)}</button><div class="text-[11px] text-slate-400">${escHtml(a.empId)} • ${escHtml(a.city||'—')}${owned.length?` • <button onclick="openAssocDrawer('${a.empId}')" class="text-blue-600 hover:underline font-medium" title="View this associate’s allocated cases, workload details, and quick email option">${owned.length} case${owned.length===1?'':'s'}</button>`:''}</div></td><td class="px-3.5 py-2.5 font-medium text-slate-700">${escHtml(a.teamLead)}</td><td class="px-3.5 py-2.5"><div class="text-slate-800">${escHtml(a.workflowCategory)} <span class="text-[11px] ${a.certStatus.toLowerCase()==='certified'?'text-emerald-700':'text-slate-400'}">(${escHtml(a.certStatus)})</span></div><div class="text-[11px]">${st}</div></td><td class="px-3.5 py-2.5 tabular-nums">${a.tenure.toFixed(1)}y</td><td class="px-3.5 py-2.5 text-center tabular-nums"><span class="${deCnt?'font-semibold text-blue-700':'text-slate-300'}">${deCnt}</span> <span class="text-slate-300">/</span> <span class="${qcCnt?'font-semibold text-violet-700':'text-slate-300'}">${qcCnt}</span></td><td class="px-3.5 py-2.5 text-center tabular-nums ${(a.fte ?? 1) < 1 ? 'text-amber-700 font-semibold' : 'text-slate-600'}">${(a.fte ?? 1).toFixed(2)}</td><td class="px-3.5 py-2.5 tabular-nums font-medium text-slate-900">${Math.floor(cap)} cases</td><td class="px-3.5 py-2.5"><div class="tabular-nums text-[11px] flex items-center justify-between gap-2 max-w-[155px]"><span><span class="text-slate-800 font-medium">${Math.floor(load)}</span>${prop > 0 ? ` <span class="text-indigo-600">+${Math.floor(prop)}</span>` : ''}${(resMap[a.empId]||0) > 0 ? ` <span class="text-violet-600" title="Additional QC cases coming from Data Entry">+${resMap[a.empId]} from DE</span>` : ''} / <span class="text-emerald-700 font-medium">${Math.floor(rem)} left</span></span><span class="font-semibold ${projUtil>95?'text-red-700':'text-slate-600'}">${Math.round(prop>0?projUtil:util)}%</span></div><div class="w-36 h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden relative"><div class="absolute inset-y-0 left-0 bg-indigo-400" style="width:${Math.min(100,projUtil)}%"></div><div class="absolute inset-y-0 left-0 ${util>95?'bg-red-600':util>75?'bg-amber-500':'bg-slate-800'}" style="width:${Math.min(100,util)}%"></div></div></td><td class="px-3.5 py-2.5 text-right whitespace-nowrap space-x-1"><button onclick="toggleAssocUnplannedLeave('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.unplannedLeave?'bg-red-600 text-white border-red-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}" title="Toggle Unplanned Leave for this associate (freezes new allocations when on leave)">${a.unplannedLeave?'End Leave':'Leave'}</button><button onclick="toggleAssocRestriction('${a.empId}')" class="px-2 py-1 rounded-md border text-[11px] font-medium ${a.restricted?'bg-amber-600 text-white border-amber-600':'border-slate-200 text-slate-700 hover:bg-slate-50'}" title="Toggle QA/Training restriction hold for this associate (blocks new allocations when restricted)">${a.restricted?'Unrestrict':'Restrict'}</button></td></tr>`;
         }).join('')}</tbody>
       </table></div></div>
     </div>
@@ -4315,19 +4315,19 @@ function renderExceptionsView(el) {
   el.innerHTML = `
     <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="max-h-[420px] overflow-y-auto">
       <div class="sticky top-0 z-10 bg-slate-50/95 backdrop-blur border-b border-slate-200/80 p-3 flex flex-wrap items-center gap-1.5 text-xs">
-        <button onclick="state.excFilter='ALL'; renderAll()" class="px-2.5 py-1 rounded-lg border ${state.excFilter==='ALL'?'bg-slate-900 text-white border-slate-900':'bg-white border-slate-200 text-slate-700'}">All (${state.exceptions.length})</button>
-        ${types.map(t => `<button onclick="state.excFilter='${escHtml(t)}'; renderAll()" class="px-2.5 py-1 rounded-lg border ${state.excFilter===t?'bg-slate-900 text-white border-slate-900':'bg-white border-slate-200 text-slate-700'}">${escHtml(t)}</button>`).join('')}
+        <button onclick="state.excFilter='ALL'; renderAll()" class="px-2.5 py-1 rounded-lg border ${state.excFilter==='ALL'?'bg-slate-900 text-white border-slate-900':'bg-white border-slate-200 text-slate-700'}" title="Show all open exceptions in the queue">All (${state.exceptions.length})</button>
+        ${types.map(t => `<button onclick="state.excFilter='${escHtml(t)}'; renderAll()" class="px-2.5 py-1 rounded-lg border ${state.excFilter===t?'bg-slate-900 text-white border-slate-900':'bg-white border-slate-200 text-slate-700'}" title="Filter exceptions to show only this exception type">${escHtml(t)}</button>`).join('')}
       </div>
       <div class="divide-y divide-slate-100">
         ${list.map(e => {
           let btn = '';
-          if (e.type === 'Missing Data') btn = `<button onclick="openMissingDataModal('${e.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Fix Data</button>`;
-          else if (e.type === 'No Eligible Associate' || e.type === 'Capacity Exceeded') btn = `<button onclick="openOverrideModal('${e.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Override</button>`;
-          else if (e.type === 'Acceptance Pending') btn = `<button onclick="markCaseAccepted('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium">Accept</button><button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Extended Non-Acceptance'; setView('reassignment')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign</button>`;
-          else if (e.type === 'Unplanned Leave') btn = `<button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Unplanned Leave'; setView('reassignment')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Reassign Cases</button>`;
-          else if (e.type === 'Source Report Stale / Failed') btn = `<button onclick="approveFallbackReport()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Authorize Fallback</button>`;
-          else if (e.type === 'Duplicate Conflict') btn = `<button onclick="resolveDuplicateKeepTracker('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium">Keep Tracker Owner</button><button onclick="resolveDuplicateUseArgus('${e.caseId}','${e.argusOwnerId}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Use ARGUS Owner</button>`;
-          else if (e.caseId && e.caseId !== 'All Worklist') btn = `<button onclick="openCaseDrawer('${e.caseId}')" class="px-3 py-1.5 rounded-lg border border-slate-200 font-medium">Inspect</button>`;
+          if (e.type === 'Missing Data') btn = `<button onclick="openMissingDataModal('${e.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium" title="Edit missing case attributes (Study ID, Seriousness, Due Dates) and re-evaluate">Fix Data</button>`;
+          else if (e.type === 'No Eligible Associate' || e.type === 'Capacity Exceeded') btn = `<button onclick="openOverrideModal('${e.caseId}')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium" title="Manually reassign or override the owner for this case">Override</button>`;
+          else if (e.type === 'Acceptance Pending') btn = `<button onclick="markCaseAccepted('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium" title="Mark this pending case as accepted by its assigned owner">Accept</button><button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Extended Non-Acceptance'; setView('reassignment')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium" title="Toggle the bulk reassignment panel to move cases between associates">Reassign</button>`;
+          else if (e.type === 'Unplanned Leave') btn = `<button onclick="state.workbenchFilter.owner='${e.ownerId}'; state.workbenchFilter.showReassignPanel=true; state.reassignTrigger='Unplanned Leave'; setView('reassignment')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium" title="Toggle the bulk reassignment panel to move cases between associates">Reassign Cases</button>`;
+          else if (e.type === 'Source Report Stale / Failed') btn = `<button onclick="approveFallbackReport()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-medium" title="Authorize using the flagged stale worklist report and resume case allocation">Authorize Fallback</button>`;
+          else if (e.type === 'Duplicate Conflict') btn = `<button onclick="resolveDuplicateKeepTracker('${e.caseId}')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 font-medium" title="Keep the Master Tracker owner and resolve this duplicate conflict">Keep Tracker Owner</button><button onclick="resolveDuplicateUseArgus('${e.caseId}','${e.argusOwnerId}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white font-medium" title="Update the Master Tracker to use the ARGUS Worklist owner and resolve this conflict">Use ARGUS Owner</button>`;
+          else if (e.caseId && e.caseId !== 'All Worklist') btn = `<button onclick="openCaseDrawer('${e.caseId}')" class="px-3 py-1.5 rounded-lg border border-slate-200 font-medium" title="Open detailed screening, priority triggers, due dates, and eligibility breakdown for this case">Inspect</button>`;
           const dot = e.severity === 'Critical' ? 'bg-red-600' : e.severity === 'High' ? 'bg-amber-500' : 'bg-slate-400';
           return `<div class="p-4 flex flex-wrap items-center justify-between gap-4 text-xs"><div class="space-y-1 max-w-3xl"><div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full ${dot}"></span><span class="font-semibold text-slate-900">${escHtml(e.type)}</span><span class="font-mono text-slate-500">${escHtml(e.caseId)}</span></div><div class="text-slate-600">${escHtml(e.detail)}</div><div class="text-[11px] text-slate-400">System: ${escHtml(e.systemAction)} • Lead: ${escHtml(e.leadAction)}</div></div><div class="flex items-center gap-2 shrink-0">${btn}</div></div>`;
         }).join('') || `<div class="p-10 text-center text-xs text-slate-400">No open exceptions.</div>`}
@@ -4353,11 +4353,11 @@ function renderReassignmentView(el) {
       <div class="bg-white rounded-xl border border-slate-200/80 p-4 grid grid-cols-1 md:grid-cols-3 gap-3 items-end text-xs">
         <div><label class="block font-medium text-slate-600 mb-1">Affected Owner</label><select onchange="state.reassignOwnerId=this.value; state.selectedReassignIds.clear(); renderAll()" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">${ownersWithCases.map(a=>{ const cnt = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId).length; return `<option value="${a.empId}" ${a.empId===state.reassignOwnerId?'selected':''}>${escHtml(a.name)} (${cnt} cases)${a.unplannedLeave?' — Unplanned Leave':''}</option>`; }).join('')||'<option value="">No assigned owners</option>'}</select></div>
         <div><label class="block font-medium text-slate-600 mb-1">Reassignment Reason</label><select onchange="state.reassignTrigger=this.value" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">${['Unplanned Leave','Shift Change','Capacity Reduction','Extended Non-Acceptance','Technical Access Issue','Priority Escalation'].map(t=>`<option value="${t}" ${state.reassignTrigger===t?'selected':''}>${t}</option>`).join('')}</select></div>
-        <div class="flex justify-end"><button onclick="executeReassignment(Array.from(state.selectedReassignIds).length ? Array.from(state.selectedReassignIds) : [${enriched.map(c=>`'${c.caseId}'`).join(',')}])" class="w-full md:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Reassign ${state.selectedReassignIds.size?`Selected (${state.selectedReassignIds.size})`:`All (${enriched.length})`}</button></div>
+        <div class="flex justify-end"><button onclick="executeReassignment(Array.from(state.selectedReassignIds).length ? Array.from(state.selectedReassignIds) : [${enriched.map(c=>`'${c.caseId}'`).join(',')}])" class="w-full md:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Reassign this case to the top eligible replacement associate">Reassign ${state.selectedReassignIds.size?`Selected (${state.selectedReassignIds.size})`:`All (${enriched.length})`}</button></div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-left text-xs">
         <thead class="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-medium text-slate-500"><tr><th class="px-3.5 py-2.5 w-9"></th><th class="px-3.5 py-2.5">Case & Study</th><th class="px-3.5 py-2.5">Urgency</th><th class="px-3.5 py-2.5">Replacement</th><th class="px-3.5 py-2.5">Impact</th><th class="px-3.5 py-2.5 text-right">Action</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">${enriched.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><input type="checkbox" ${state.selectedReassignIds.has(c.caseId)?'checked':''} onchange="toggleReassignCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-medium text-slate-900 hover:underline">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-500">${escHtml(c.studyId||'—')} • ${fmtCases(c.weight)}</div></td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)} <span class="ml-1">${dueBadge(c.dueRiskLabel,c.dueRiskTone)}</span></td><td class="px-3.5 py-2.5">${c.replacement?`<div class="font-medium text-slate-900">${escHtml(c.replacement.associate.name)}</div><div class="text-[11px] text-slate-500">${Math.floor(c.replacement.remCap)} cases left</div>`:'<span class="text-red-700">No eligible candidate</span>'}</td><td class="px-3.5 py-2.5 tabular-nums text-slate-600">${c.replacement?`${Math.round(c.replacement.utilBefore)}% → ${Math.round(c.replacement.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2.5 text-right">${c.replacement?`<button onclick="executeReassignment(['${c.caseId}'])" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium">Reassign</button>`:''}</td></tr>`).join('')}${!enriched.length?'<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">No active cases assigned to this owner.</td></tr>':''}</tbody>
+        <tbody class="divide-y divide-slate-100">${enriched.map(c=>`<tr class="hover:bg-slate-50/80"><td class="px-3.5 py-2.5"><input type="checkbox" ${state.selectedReassignIds.has(c.caseId)?'checked':''} onchange="toggleReassignCase('${c.caseId}',this.checked)" class="rounded border-slate-300"></td><td class="px-3.5 py-2.5"><button onclick="openCaseDrawer('${c.caseId}')" class="font-medium text-slate-900 hover:underline" title="Open detailed screening, priority triggers, due dates, and eligibility breakdown for this case">${escHtml(c.caseId)}</button><div class="text-[11px] text-slate-500">${escHtml(c.studyId||'—')} • ${fmtCases(c.weight)}</div></td><td class="px-3.5 py-2.5">${priorityBadge(c.priority,c.tieBreakRank)} <span class="ml-1">${dueBadge(c.dueRiskLabel,c.dueRiskTone)}</span></td><td class="px-3.5 py-2.5">${c.replacement?`<div class="font-medium text-slate-900">${escHtml(c.replacement.associate.name)}</div><div class="text-[11px] text-slate-500">${Math.floor(c.replacement.remCap)} cases left</div>`:'<span class="text-red-700">No eligible candidate</span>'}</td><td class="px-3.5 py-2.5 tabular-nums text-slate-600">${c.replacement?`${Math.round(c.replacement.utilBefore)}% → ${Math.round(c.replacement.utilAfter)}%`:'—'}</td><td class="px-3.5 py-2.5 text-right">${c.replacement?`<button onclick="executeReassignment(['${c.caseId}'])" class="px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium" title="Reassign this case to the top eligible replacement associate">Reassign</button>`:''}</td></tr>`).join('')}${!enriched.length?'<tr><td colspan="6" class="px-4 py-10 text-center text-slate-400">No active cases assigned to this owner.</td></tr>':''}</tbody>
       </table></div></div>
       ${state.lastNotificationPreview ? `<div class="bg-white rounded-xl border border-slate-200/80 p-4 text-xs space-y-1"><div class="font-semibold text-slate-900">Notification Summary Logged</div><p class="text-slate-600">Previous owner <strong>${escHtml(state.lastNotificationPreview.fromName)}</strong> relieved of ${state.lastNotificationPreview.items.length} case(s) (${escHtml(state.lastNotificationPreview.trigger)}).</p><p class="text-slate-600">New owners notified: ${state.lastNotificationPreview.items.map(i=>`${i.caseId} → ${i.toName}`).join(', ')}.</p></div>` : ''}
     </div>
@@ -4371,15 +4371,15 @@ function renderPrioritizationView(el) {
   el.innerHTML = `
     <div class="space-y-4">
       <div class="no-print flex flex-wrap items-center justify-end gap-2 text-xs">
-        <button onclick="copyPrioritizationText()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">Copy Summary</button>
-        <button onclick="window.print()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">Print</button>
-        <button onclick="exportPrioritizationExcel()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Export Excel</button>
+        <button onclick="copyPrioritizationText()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium" title="Copy the ranked prioritization summary text to your clipboard">Copy Summary</button>
+        <button onclick="window.print()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium" title="Print the current page or save it as PDF">Print</button>
+        <button onclick="exportPrioritizationExcel()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Download the ranked Prioritization Sheet as an Excel file">Export Excel</button>
       </div>
       ${bands.map(b => {
         const items = state.evaluatedCases.filter(c => c.priority === b.key);
         return `<div class="bg-white rounded-xl border border-slate-200/80 border-l-4 ${b.accent} overflow-hidden">
           <div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between text-xs"><span class="font-semibold text-slate-900 flex items-center gap-2"><span class="w-2 h-2 rounded-full ${b.dot}"></span>${b.label}</span><span class="text-slate-500 tabular-nums">${items.length} case${items.length===1?'':'s'}${state.rules.weightedMode?` (${items.reduce((s,x)=>s+x.weight,0).toFixed(1)} weighted)`:''}</span></div>
-          <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50/60 border-b border-slate-100 text-[11px] text-slate-500"><tr><th class="px-3.5 py-2">Rank</th><th class="px-3.5 py-2">Case ID</th><th class="px-3.5 py-2">Study ID</th><th class="px-3.5 py-2">Product</th><th class="px-3.5 py-2">Due (Reg/KPI)</th><th class="px-3.5 py-2">Triggers</th><th class="px-3.5 py-2">Owner</th></tr></thead><tbody class="divide-y divide-slate-100">${items.map(c=>`<tr><td class="px-3.5 py-2 font-medium tabular-nums text-slate-500">#${c.tieBreakRank}</td><td class="px-3.5 py-2 font-mono font-medium"><button onclick="openCaseDrawer('${c.caseId}')" class="hover:underline text-slate-900">${escHtml(c.caseId)}</button></td><td class="px-3.5 py-2 font-mono text-slate-600">${escHtml(c.studyId||'—')}</td><td class="px-3.5 py-2">${escHtml(c.product||'—')}</td><td class="px-3.5 py-2 tabular-nums text-slate-600">${c.regDueDate||'—'} / ${c.kpiDueDate||'—'}</td><td class="px-3.5 py-2 text-[11px] text-slate-600">${escHtml(c.triggers.join(', '))}</td><td class="px-3.5 py-2 font-medium text-slate-900">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}</td></tr>`).join('')}${!items.length?'<tr><td colspan="7" class="px-4 py-4 text-center text-slate-400">None in this band.</td></tr>':''}</tbody></table></div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50/60 border-b border-slate-100 text-[11px] text-slate-500"><tr><th class="px-3.5 py-2">Rank</th><th class="px-3.5 py-2">Case ID</th><th class="px-3.5 py-2">Study ID</th><th class="px-3.5 py-2">Product</th><th class="px-3.5 py-2">Due (Reg/KPI)</th><th class="px-3.5 py-2">Triggers</th><th class="px-3.5 py-2">Owner</th></tr></thead><tbody class="divide-y divide-slate-100">${items.map(c=>`<tr><td class="px-3.5 py-2 font-medium tabular-nums text-slate-500">#${c.tieBreakRank}</td><td class="px-3.5 py-2 font-mono font-medium"><button onclick="openCaseDrawer('${c.caseId}')" class="hover:underline text-slate-900" title="Open detailed screening, priority triggers, due dates, and eligibility breakdown for this case">${escHtml(c.caseId)}</button></td><td class="px-3.5 py-2 font-mono text-slate-600">${escHtml(c.studyId||'—')}</td><td class="px-3.5 py-2">${escHtml(c.product||'—')}</td><td class="px-3.5 py-2 tabular-nums text-slate-600">${c.regDueDate||'—'} / ${c.kpiDueDate||'—'}</td><td class="px-3.5 py-2 text-[11px] text-slate-600">${escHtml(c.triggers.join(', '))}</td><td class="px-3.5 py-2 font-medium text-slate-900">${escHtml(c.currentOwnerName||c.recommendedOwnerName||'Held')}</td></tr>`).join('')}${!items.length?'<tr><td colspan="7" class="px-4 py-4 text-center text-slate-400">None in this band.</td></tr>':''}</tbody></table></div>
         </div>`;
       }).join('')}
     </div>
@@ -4397,11 +4397,11 @@ function renderAuditView(el) {
           <select onchange="state.auditFilter.action=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5"><option value="ALL">All Actions</option>${actions.map(ac=>`<option value="${escHtml(ac)}" ${f.action===ac?'selected':''}>${escHtml(ac)}</option>`).join('')}</select>
         </div>
         <div class="flex items-center gap-2">
-          <button onclick="exportAuditCSV()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">CSV</button>
-          <button onclick="exportAuditJSON()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">JSON</button>
-          <button onclick="exportAuditExcel()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium">Audit .xlsx</button>
-          <button onclick="exportMasterTrackerWorkbook()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-medium text-slate-900">Master Tracker .xlsx</button>
-          <button onclick="exportFullWorkbook()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Export 5-Sheet Workbook</button>
+          <button onclick="exportAuditCSV()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium" title="Download the audit log as a CSV file">CSV</button>
+          <button onclick="exportAuditJSON()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium" title="Download the audit log as a JSON file">JSON</button>
+          <button onclick="exportAuditExcel()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium" title="Download the audit log as an Excel workbook">Audit .xlsx</button>
+          <button onclick="exportMasterTrackerWorkbook()" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-medium text-slate-900" title="Download the updated Master Tracker Excel workbook with all assignments and run times">Master Tracker .xlsx</button>
+          <button onclick="exportFullWorkbook()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Download the full multi-sheet Excel workbook with tracker, prioritization, and capacity">Export 5-Sheet Workbook</button>
         </div>
       </div>
       <div class="bg-white rounded-xl border border-slate-200/80 overflow-hidden"><div class="overflow-x-auto max-h-[65vh]"><table class="w-full text-left text-xs">
@@ -4413,7 +4413,7 @@ function renderAuditView(el) {
 }
 
 function renderNeedsWorklistCard(el, viewName) {
-  el.innerHTML = `<div class="max-w-lg mx-auto my-12 bg-white rounded-xl border border-slate-200/80 p-8 text-center space-y-3"><h3 class="text-sm font-semibold text-slate-900">${escHtml(viewName)} requires an ARGUS Worklist</h3><p class="text-xs text-slate-500">Upload your daily ARGUS worklist (.xlsx or .csv) to evaluate cases and populate this view.</p><div class="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs"><button onclick="openUploadModal()" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium">Upload Worklist</button><button onclick="downloadDemoWorklist()" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-medium">Demo Worklist (.xlsx)</button><button onclick="downloadBlankWorklistTemplate()" class="px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium">Blank Template</button></div></div>`;
+  el.innerHTML = `<div class="max-w-lg mx-auto my-12 bg-white rounded-xl border border-slate-200/80 p-8 text-center space-y-3"><h3 class="text-sm font-semibold text-slate-900">${escHtml(viewName)} requires an ARGUS Worklist</h3><p class="text-xs text-slate-500">Upload your daily ARGUS worklist (.xlsx or .csv) to evaluate cases and populate this view.</p><div class="pt-2 flex flex-wrap items-center justify-center gap-2 text-xs"><button onclick="openUploadModal()" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Upload or replace Resource Master, ARGUS Worklist, Master Tracker, or Short Reporting Excel files">Upload Worklist</button><button onclick="downloadDemoWorklist()" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-medium" title="Download a sample ARGUS Worklist Excel file for testing">Demo Worklist (.xlsx)</button><button onclick="downloadBlankWorklistTemplate()" class="px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium" title="Download a blank ARGUS Worklist Excel template">Blank Template</button></div></div>`;
 }
 
 // ----------------------------------------------------------------------------
@@ -4532,12 +4532,12 @@ function renderSidebar() {
   if (topNav) {
     topNav.innerHTML = NAV_GROUPS.flatMap(g => g.items).map(it => {
       const active = currentPage === it.id && (hasMaster() || hasWorklist()), c = counts[it.id];
-      return `<button onclick="setView('${it.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition whitespace-nowrap ${active?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}"><svg class="w-3.5 h-3.5 shrink-0 ${active?'text-slate-900':'text-slate-400'}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${it.icon}"/></svg><span>${it.label}</span>${c?`<span class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${active?'bg-slate-900 text-white':it.id==='governance'?'bg-amber-100 text-amber-800':'bg-slate-200 text-slate-700'}">${c}</span>`:''}</button>`;
+      return `<button onclick="setView('${it.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition whitespace-nowrap ${active?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}" title="Switch to this workspace view"><svg class="w-3.5 h-3.5 shrink-0 ${active?'text-slate-900':'text-slate-400'}" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="${it.icon}"/></svg><span>${it.label}</span>${c?`<span class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${active?'bg-slate-900 text-white':it.id==='governance'?'bg-amber-100 text-amber-800':'bg-slate-200 text-slate-700'}">${c}</span>`:''}</button>`;
     }).join('');
   }
   const mob = document.getElementById('mobileNavLinks');
   if (mob) {
-    mob.innerHTML = NAV_GROUPS.flatMap(g => g.items).map(it => `<button onclick="setView('${it.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-left ${currentPage===it.id?'bg-slate-900 text-white':'bg-slate-50 text-slate-700'}">${it.label}</button>`).join('');
+    mob.innerHTML = NAV_GROUPS.flatMap(g => g.items).map(it => `<button onclick="setView('${it.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-left ${currentPage===it.id?'bg-slate-900 text-white':'bg-slate-50 text-slate-700'}" title="Switch to this workspace view">${it.label}</button>`).join('');
   }
 }
 
@@ -4558,10 +4558,10 @@ function renderOverviewPage(main) {
   main.innerHTML = `
     <div class="space-y-6">
       <div class="no-print flex flex-wrap items-center gap-1.5 text-xs">
-        <button onclick="scrollToSection('sec-analytics')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Analytics & KPIs</button>
-        ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
-        <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">People & Capacity (${state.associates.length})</button>
-        <button onclick="scrollToSection('sec-exceptions')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition">Exception Queue (${state.exceptions.length})</button>
+        <button onclick="scrollToSection('sec-analytics')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition" title="Scroll to the Analytics & KPIs summary section">Analytics & KPIs</button>
+        ${hasWorklist() ? `<button onclick="scrollToSection('sec-workbench')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition" title="Scroll to the Assignment & Reassignment Workbench">Assignment, Filters & Prioritization (${state.evaluatedCases.length}${pendingRec ? ` • ${pendingRec} pending` : ''})</button>` : ''}
+        <button onclick="scrollToSection('sec-capacity')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition" title="Scroll to the Resource Capacity & Associate Workload table">People & Capacity (${state.associates.length})</button>
+        <button onclick="scrollToSection('sec-exceptions')" class="px-2.5 py-1 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 font-medium transition" title="Scroll to the Exception Queue">Exception Queue (${state.exceptions.length})</button>
       </div>
 
       <section id="sec-analytics" class="scroll-mt-16"><div id="slotDashboard"></div></section>
