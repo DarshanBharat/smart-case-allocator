@@ -205,14 +205,14 @@
       <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
           <h2 class="text-sm font-semibold text-slate-900">Upload Input Files</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Upload your Resource Master, ARGUS Worklist, and Master Tracker. Files are processed locally in your browser.</p>
+          <p class="text-xs text-slate-500 mt-0.5">Upload your Resource Master, ARGUS Worklist, Master Tracker, and optional Short Reporting file. Files are processed locally in your browser.</p>
         </div>
         <button onclick="closeUploadModal()" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
       <div class="p-6 space-y-4 overflow-y-auto">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div id="modalDropMaster" ondragover="handleDragOver(event,'modalDropMaster')" ondragleave="handleDragLeave(event,'modalDropMaster')" ondrop="handleDrop(event,'master')"
                onclick="document.getElementById('modalFileMaster').click()"
                class="border border-dashed border-slate-300 rounded-xl p-4 hover:border-slate-500 hover:bg-slate-50/70 transition cursor-pointer flex flex-col justify-between min-h-[135px]">
@@ -244,6 +244,20 @@
               <p class="text-[11px] text-slate-500 mt-1">Reconciles prior assignments to prevent duplicate allocation across runs.</p>
             </div>
             <div id="modalTrackerStatus" class="mt-3 text-[11px] font-medium text-slate-500">Click or drop .xlsx / .csv file</div>
+          </div>
+
+          <div id="modalDropShort" ondragover="handleDragOver(event,'modalDropShort')" ondragleave="handleDragLeave(event,'modalDropShort')" ondrop="handleDrop(event,'shortReporting')"
+               onclick="document.getElementById('modalFileShort').click()"
+               class="border border-dashed border-slate-300 rounded-xl p-4 hover:border-slate-500 hover:bg-slate-50/70 transition cursor-pointer flex flex-col justify-between min-h-[135px]">
+            <input id="modalFileShort" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'shortReporting'); this.value='';" />
+            <div>
+              <div class="flex items-center justify-between gap-1">
+                <div class="text-xs font-semibold text-slate-900">4. Short Reporting</div>
+                <span class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">Optional</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1">Reads earliest Col K days (&gt; 0) per Case Number (e.g. <code class="text-slate-700">CT_Cases.xlsx</code>).</p>
+            </div>
+            <div id="modalShortStatus" class="mt-3 text-[11px] font-medium text-slate-500">Optional .xlsx / .csv file</div>
           </div>
         </div>
 
@@ -539,6 +553,7 @@ const WORKLIST_FIELDS = [
   { key: 'studyId', label: 'Study / Protocol ID (Col R)', synonyms: ['study/protocol id', 'study number', 'study id', 'protocol id', 'protocol number', 'protocol'], wideIdx: 17 },
   { key: 'e2bPartner', label: 'E2B Partner Type (Col AM)', synonyms: ['e2b partner type', 'e2b partner'], wideIdx: 38 },
   { key: 'e2bCompanyRef', label: 'E2B Company Ref (Col AO)', synonyms: ['e2b company number ref', 'company number ref', 'e2b ref'], wideIdx: 40 },
+  { key: 'awareDate', label: 'Aware Date (Col G)', synonyms: ['aware date', 'gsk aware date', 'received date'], wideIdx: 6 },
   { key: 'regDueDate', label: 'Reg/LP/CRO Due Date (Col AW)', synonyms: ['regulatory due date derived', 'reg/lp/cro due date', 'regulatory due date', 'reg due date', 'due date'], wideIdx: 48 },
   { key: 'kpiDueDate', label: 'KPI Due Date (Col AX)', synonyms: ['kpi due date derived', 'kpi due date', 'internal kpi due date', 'kpi due'], wideIdx: 49 },
   { key: 'seriousness', label: 'Seriousness (Col Z)', synonyms: ['is serious', 'seriousness', 'serious', 'seriousness type'], wideIdx: 25 },
@@ -559,6 +574,28 @@ function daysDiff(targetDateStr, baseDateStr = TODAY_STR) {
   const t = new Date(targetDateStr + 'T00:00:00');
   const b = new Date(baseDateStr + 'T00:00:00');
   return isNaN(t.getTime()) ? null : Math.round((t - b) / 86400000);
+}
+
+function addDaysISO(isoDate, days) {
+  if (!isoDate || days === null || days === undefined || isNaN(days)) return '';
+  const d = new Date(isoDate + 'T00:00:00Z');
+  if (isNaN(d.getTime())) return '';
+  d.setUTCDate(d.getUTCDate() + Math.round(Number(days)));
+  return d.toISOString().slice(0, 10);
+}
+
+function getShortReportingInfo(c) {
+  const days = state.shortReportingMap && c && c.caseId ? state.shortReportingMap[c.caseId] : null;
+  if (!days || days <= 0 || !c.awareDate) return null;
+  const date = addDaysISO(c.awareDate, days);
+  if (!date) return null;
+  const diff = daysDiff(date);
+  let label = 'On Track', tone = 'emerald';
+  if (diff === null) { label = 'Missing Date'; tone = 'red'; }
+  else if (diff < 0) { label = 'Overdue'; tone = 'red'; }
+  else if (diff === 0) { label = 'Due Today'; tone = 'red'; }
+  else if (diff <= 4) { label = `Due in ${diff}d`; tone = 'amber'; }
+  return { days, date, diff, label, tone };
 }
 
 function excelSerialToISO(val) {
@@ -614,6 +651,9 @@ const state = {
   masterFileName: '',
   worklistFileName: '',
   trackerFileName: '',
+  shortReportingFileName: '',
+  shortReportingMap: {},
+  workbenchDateMode: 'regulatory',
   rawWorklistGrid: null, // cached rows for interactive column remapping
   rawWorklistSheetName: '',
   worklistMapping: {},
@@ -652,6 +692,7 @@ const state = {
 function hasMaster() { return state.associates.length > 0; }
 function hasWorklist() { return state.rawCases.length > 0; }
 function hasTracker() { return !!state.trackerFileName; }
+function hasShortReporting() { return Object.keys(state.shortReportingMap || {}).length > 0; }
 function getStdMinutes() { return parseInt(document.getElementById('ctrlStdMinutes')?.value || '450', 10); }
 function getMinTenureP1() { return parseFloat(document.getElementById('ctrlMinTenure')?.value || '2.0'); }
 function getActiveTeamLead() { return document.getElementById('ctrlTeamLead')?.value || 'Team Lead'; }
@@ -720,6 +761,9 @@ function saveSession() {
     masterFileName: state.masterFileName,
     worklistFileName: state.worklistFileName,
     trackerFileName: state.trackerFileName,
+    shortReportingFileName: state.shortReportingFileName,
+    shortReportingMap: state.shortReportingMap,
+    workbenchDateMode: state.workbenchDateMode,
     targetWorkflow: state.targetWorkflow,
     allocationMode: state.allocationMode,
     activeView: state.activeView,
@@ -756,6 +800,9 @@ async function restoreSession() {
     state.masterFileName = p.masterFileName || '';
     state.worklistFileName = p.worklistFileName || '';
     state.trackerFileName = p.trackerFileName || '';
+    state.shortReportingFileName = p.shortReportingFileName || '';
+    state.shortReportingMap = p.shortReportingMap || {};
+    state.workbenchDateMode = p.workbenchDateMode || 'regulatory';
     state.targetWorkflow = p.targetWorkflow || 'Data Entry';
     state.allocationMode = p.allocationMode || 'equal';
     if (p.activeView) state.activeView = p.activeView;
@@ -820,7 +867,7 @@ function handleFileUpload(file, mode) {
     try {
       const wb = XLSX.read(new Uint8Array(evt.target.result), { type: 'array', cellDates: false });
       const sheetNames = wb.SheetNames || [];
-      let parsedMaster = false, parsedWorklist = false, parsedTracker = false;
+      let parsedMaster = false, parsedWorklist = false, parsedTracker = false, parsedShort = false;
       const notes = [];
 
       const trackerName = sheetNames.find(n => /master\s*tracker|assignment\s*master/i.test(n)) ||
@@ -830,7 +877,17 @@ function handleFileUpload(file, mode) {
         if (count >= 0) { parsedTracker = true; notes.push(`Master Tracker: ${count} tracked assignment${count===1?'':'s'} from "${trackerName}"`); }
       }
 
-      if (mode !== 'tracker') {
+      const shortName = mode === 'shortReporting' ? sheetNames[0] : sheetNames.find(n => {
+        const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, range: 0 });
+        const hdr = (rows[0] || []).map(x => String(x || '').toLowerCase()).join('|');
+        return hdr.includes('mrr_icsr_regulatory_report_timeframe') || hdr.includes('regulatory_report_timeframe');
+      });
+      if (shortName && (mode === 'shortReporting' || (mode !== 'master' && mode !== 'worklist' && mode !== 'tracker'))) {
+        const count = parseShortReportingSheet(wb.Sheets[shortName], file.name);
+        if (count > 0) { parsedShort = true; notes.push(`Short Reporting: ${count} cases with Col K days (> 0) from "${shortName}"`); }
+      }
+
+      if (mode !== 'tracker' && mode !== 'shortReporting') {
         const cap450Name = sheetNames.find(n => /capac.*450|capactiy.*450/i.test(n));
         const volName = sheetNames.find(n => /volume\s*sheet/i.test(n));
         if (cap450Name) { parseCapacitySheet(wb.Sheets[cap450Name]); notes.push(`Targets parsed from "${cap450Name}"`); }
@@ -873,7 +930,7 @@ function handleFileUpload(file, mode) {
         }
       }
 
-      if (!parsedMaster && !parsedWorklist && !parsedTracker) {
+      if (!parsedMaster && !parsedWorklist && !parsedTracker && !parsedShort) {
         showToast('Could not detect Resource Master, ARGUS Worklist, or Master Tracker columns.', 'amber');
         return;
       }
@@ -890,7 +947,10 @@ function handleFileUpload(file, mode) {
       updateSourceIndicators();
       logAudit({ action: 'EXCEL_UPLOADED', caseId: '-', sourceLineage: `${file.name} (${sheetNames.length} sheets)`, reason: notes.join(' | ') });
 
-      if (hasMaster() && hasWorklist() && hasTracker()) {
+      if (parsedShort && !parsedMaster && !parsedWorklist && !parsedTracker) {
+        saveSession();
+        renderAll();
+      } else if (hasMaster() && hasWorklist() && hasTracker()) {
         state.activeView = 'dashboard';
         closeUploadModal();
         runAssignmentEngine();
@@ -1000,6 +1060,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       studyId: cleanStr(get(r, 'studyId')),
       e2bPartner: cleanStr(get(r, 'e2bPartner')),
       e2bCompanyRef: cleanStr(get(r, 'e2bCompanyRef')),
+      awareDate: excelSerialToISO(get(r, 'awareDate')),
       regDueDate,
       kpiDueDate: excelSerialToISO(get(r, 'kpiDueDate')),
       seriousness,
@@ -1112,6 +1173,30 @@ function findAssociateByOwnerRef(ownerId, ownerName) {
   const fuzzy = state.associates.filter(a => isSamePerson(a.name, nameCand));
   if (fuzzy.length === 1) return fuzzy[0];
   return null;
+}
+
+function parseShortReportingSheet(sheet, fileName) {
+  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+  if (rows.length < 2) return 0;
+  const hdr = rows[0].map(h => String(h || '').trim().toLowerCase());
+  const findCol = (cands, fb) => {
+    for (const c of cands) { const i = hdr.findIndex(h => h === c || h.includes(c)); if (i >= 0) return i; }
+    return fb;
+  };
+  const iCase = findCol(['case number', 'case id', 'case_id', 'argus case id'], 1);
+  const iDays = findCol(['mrr_icsr_regulatory_report_timeframe', 'regulatory_report_timeframe', 'report timeframe', 'timeframe'], 10);
+  const map = {};
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    const cid = cleanStr(r[iCase]);
+    if (!cid) continue;
+    const n = parseFloat(cleanStr(r[iDays]));
+    if (isNaN(n) || n <= 0) continue; // take only values > 0
+    if (map[cid] === undefined || n < map[cid]) map[cid] = n;
+  }
+  state.shortReportingMap = map;
+  state.shortReportingFileName = fileName;
+  return Object.keys(map).length;
 }
 
 function parseMasterTrackerSheet(sheet, fileName) {
@@ -1945,7 +2030,7 @@ function openCaseDrawer(caseId) {
     <div class="grid grid-cols-2 gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
       <div><span class="text-slate-400">Report Type (Q)</span><div class="font-medium text-slate-900">${escHtml(c.reportType || '—')}</div></div>
       <div><span class="text-slate-400">Clinical Class (AU)</span><div class="font-medium text-slate-900">${escHtml(c.clinicalClass || '(blank)')}</div></div>
-      <div><span class="text-slate-400">Reg / KPI Due</span><div class="font-medium text-slate-900 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div></div>
+      <div><span class="text-slate-400">Reg / KPI Due</span><div class="font-medium text-slate-900 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div>${(() => { const sr = getShortReportingInfo(c); return sr ? `<div class="text-[11px] text-indigo-700 mt-0.5 tabular-nums">Short Reporting: ${sr.date} (Aware ${c.awareDate} + ${sr.days}d)</div>` : ''; })()}</div>
       <div><span class="text-slate-400">Seriousness / Causality</span><div class="font-medium text-slate-900">${escHtml(c.seriousness || '—')} / ${escHtml(c.causality || '(blank)')}</div></div>
       <div><span class="text-slate-400">E2B Partner (AL)</span><div class="font-medium text-slate-900">${escHtml(c.e2bPartner || c.e2bCompanyRef || '—')}</div></div>
       <div><span class="text-slate-400">Workload</span><div class="font-medium text-slate-900 tabular-nums">${isExcluded ? '—' : fmtCases(c.weight)}</div></div>
@@ -3473,15 +3558,16 @@ function downloadBlankMasterTrackerTemplate() {
 }
 
 function renderOnboarding(el) {
-  const mDone = hasMaster(), wDone = hasWorklist(), tDone = hasTracker();
+  const mDone = hasMaster(), wDone = hasWorklist(), tDone = hasTracker(), sDone = hasShortReporting();
   const tCount = Object.keys(state.masterTracker || {}).length;
+  const sCount = Object.keys(state.shortReportingMap || {}).length;
   el.innerHTML = `
-    <div class="max-w-4xl mx-auto py-8 sm:py-12 space-y-6">
+    <div class="max-w-6xl mx-auto py-8 sm:py-12 space-y-6">
       <div class="space-y-1.5">
         <h2 class="text-xl font-semibold text-slate-900 tracking-tight">Upload all 3 Excel workbooks to begin</h2>
         <p class="text-sm text-slate-500">Upload your Resource Master, ARGUS Worklist, and Master Tracker below. Once all 3 files are loaded, cases reconcile, auto-allocate, and open in Allocation & Capacity.</p>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <div id="dropOnboardMaster" ondragover="handleDragOver(event,'dropOnboardMaster')" ondragleave="handleDragLeave(event,'dropOnboardMaster')" ondrop="handleDrop(event,'master')"
              onclick="document.getElementById('fileOnboardMaster').click()"
              class="bg-white border ${mDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-5 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
@@ -3520,6 +3606,19 @@ function renderOnboarding(el) {
             <p class="text-xs text-slate-500 leading-relaxed">Drop your <code class="bg-slate-100 px-1 rounded text-slate-700">Master_Tracker*.xlsx</code> (or blank Day-1 template below) to reconcile prior assignments.</p>
           </div>
           <div class="pt-4 text-xs font-medium ${tDone ? 'text-emerald-700' : 'text-slate-900'}">${tDone ? `✓ ${escHtml(state.trackerFileName)} (${tCount} tracked)` : 'Select or drop .xlsx / .csv →'}</div>
+        </div>
+        <div id="dropOnboardShort" ondragover="handleDragOver(event,'dropOnboardShort')" ondragleave="handleDragLeave(event,'dropOnboardShort')" ondrop="handleDrop(event,'shortReporting')"
+             onclick="document.getElementById('fileOnboardShort').click()"
+             class="bg-white border ${sDone ? 'border-emerald-400 bg-emerald-50/30' : 'border-dashed border-slate-300 hover:border-slate-500'} rounded-xl p-5 transition cursor-pointer flex flex-col justify-between min-h-[185px]">
+          <input id="fileOnboardShort" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(this.files[0],'shortReporting'); this.value='';" />
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold text-slate-900">4. Short Reporting</div>
+              ${sDone ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-semibold">✓ Loaded</span>' : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-medium">Optional</span>'}
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed">Drop <code class="bg-slate-100 px-1 rounded text-slate-700">CT_Cases.xlsx</code> to compute Short Reporting Date from Aware Date + earliest Col K days (&gt; 0).</p>
+          </div>
+          <div class="pt-4 text-xs font-medium ${sDone ? 'text-emerald-700' : 'text-slate-500'}">${sDone ? `✓ ${escHtml(state.shortReportingFileName)} (${sCount} cases)` : 'Optional .xlsx / .csv →'}</div>
         </div>
       </div>
     </div>
@@ -3871,6 +3970,10 @@ function renderWorkbench(el) {
             <button onclick="state.workbenchFilter.workflow='Data Entry'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>Data Entry</button>
             <button onclick="state.workbenchFilter.workflow='QC'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
           </div>
+          <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Switch displayed due date (does not change priority or allocation)">
+            <button onclick="state.workbenchDateMode='regulatory'; saveSession(); renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${(state.workbenchDateMode||'regulatory')==='regulatory'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}">Regulatory Date</button>
+            <button onclick="state.workbenchDateMode='short'; saveSession(); renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${state.workbenchDateMode==='short'?'bg-white text-indigo-700 shadow-sm':'text-slate-600 hover:text-indigo-700'}">Short Reporting Date</button>
+          </div>
           <input id="wbSearchInput" type="text" value="${escHtml(f.search)}" oninput="state.workbenchFilter.search=this.value; preserveFocusRender('wbSearchInput', ()=>renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent')))"
                  placeholder="Search case, study, product, associate..." class="bg-white border border-slate-200 rounded-lg px-3 py-1.5 w-56">
           <select onchange="state.workbenchFilter.owner=this.value; state.selectedWorkbenchIds.clear(); renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 max-w-[190px]">
@@ -3972,7 +4075,7 @@ function renderWorkbench(el) {
                 <th class="px-3.5 py-2.5 w-9"><input type="checkbox" onchange="toggleSelectAllWorkbench(this.checked)" ${rows.length && rows.every(c => state.selectedWorkbenchIds.has(c.caseId)) ? 'checked' : ''} class="rounded border-slate-300"></th>
                 <th class="px-3.5 py-2.5">Case & Study</th>
                 <th class="px-3.5 py-2.5">Priority & Triggers</th>
-                <th class="px-3.5 py-2.5">Due (Reg / KPI)</th>
+                <th class="px-3.5 py-2.5">${state.workbenchDateMode==='short' ? 'Due (Short Reporting / KPI)' : 'Due (Reg / KPI)'}</th>
                 <th class="px-3.5 py-2.5">Allocated Owner</th>
                 ${(f.showReassignPanel || f.owner !== 'ALL') ? '<th class="px-3.5 py-2.5">Suggested Replacement</th>' : ''}
                 <th class="px-3.5 py-2.5">Impact</th>
@@ -4023,7 +4126,14 @@ function renderWorkbench(el) {
                         <div class="text-[11px] text-slate-500 mt-0.5">${escHtml(c.studyId || 'Missing Study')} • ${escHtml(c.product || '—')}</div>
                       </td>
                       <td class="px-3.5 py-3">${priorityBadge(c.priority, c.tieBreakRank)}<div class="text-[11px] text-slate-400 mt-1 max-w-[180px] truncate" title="${escHtml(c.triggers.join(' | '))}">${escHtml(c.triggers[0])}</div></td>
-                      <td class="px-3.5 py-3">${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div></td>
+                      <td class="px-3.5 py-3">${(() => {
+                        if (state.workbenchDateMode === 'short') {
+                          const sr = getShortReportingInfo(c);
+                          if (sr) return `${dueBadge(sr.label, sr.tone)}<div class="text-[11px] text-indigo-700 font-medium mt-0.5 tabular-nums">${sr.date} <span class="text-slate-400 font-normal">/ ${c.kpiDueDate || '—'}</span></div><div class="text-[10px] text-slate-400 tabular-nums">Aware ${c.awareDate} + ${sr.days}d</div>`;
+                          return `${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div><div class="text-[10px] text-slate-400">${!hasShortReporting() ? 'Upload Short Reporting file' : (!c.awareDate ? 'No Aware Date' : 'Reg Due (not in file)')}</div>`;
+                        }
+                        return `${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div>`;
+                      })()}</td>
                       <td class="px-3.5 py-3">${ownerCell}</td>
                       ${replCell}
                       <td class="px-3.5 py-3">${impactCell}</td>
@@ -4390,6 +4500,12 @@ function updateSourceIndicators() {
       dt.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0'; lt.textContent = 'Master Tracker: Required'; lt.className = 'truncate text-slate-500';
       if (mt) { mt.textContent = 'Click or drop .xlsx / .csv file'; mt.className = 'mt-3 text-[11px] font-medium text-slate-500'; }
     }
+  }
+  const ms = document.getElementById('modalShortStatus');
+  if (ms) {
+    const sc = Object.keys(state.shortReportingMap || {}).length;
+    if (hasShortReporting()) { ms.textContent = `Loaded: ${state.shortReportingFileName} (${sc} cases)`; ms.className = 'mt-3 text-[11px] font-medium text-emerald-700'; }
+    else { ms.textContent = 'Optional .xlsx / .csv file'; ms.className = 'mt-3 text-[11px] font-medium text-slate-500'; }
   }
   const hasAny = hasMaster() || hasWorklist() || hasTracker();
   document.getElementById('btnDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
