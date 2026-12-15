@@ -2967,37 +2967,64 @@ function executeReassignment(caseIds) {
 
 function executeWorkbenchBulkReassign() {
   const rows = getFilteredWorkbenchRows();
-  const targets = (state.selectedWorkbenchIds.size
+  const targets = state.selectedWorkbenchIds.size
     ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId))
-    : rows).filter(c => !!(state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId));
-  if (!targets.length) { showToast('No assigned cases in current filter/selection to reassign.', 'amber'); return; }
+    : rows;
+  if (!targets.length) { showToast('No cases in current filter/selection to reassign.', 'amber'); return; }
+  const targetAssocId = document.getElementById('bulkReassignTargetAssoc')?.value || 'AUTO';
+  const notes = (document.getElementById('bulkReassignNotes')?.value || '').trim();
+  const reason = state.reassignTrigger || 'Unplanned Leave';
   const ts = new Date().toISOString(), loadMap = computeActiveWorkloadMap(), moved = [];
+
   for (const ev of targets) {
     const cid = ev.caseId;
     const raw = state.rawCases.find(x => x.caseId === cid); if (!raw) continue;
-    const curOwnerId = state.masterTracker[cid]?.ownerId || ev.currentOwnerId || '';
-    const curOwnerName = state.masterTracker[cid]?.ownerName || ev.currentOwnerName || 'Previous Owner';
+    const prevMt = state.masterTracker[cid];
+    const curOwnerId = prevMt?.ownerId || ev.currentOwnerId || '';
+    const curOwnerName = prevMt?.ownerName || ev.currentOwnerName || 'Unassigned';
     const pRes = evaluatePriority(raw), weight = computeCaseWeight(raw);
-    const caseWf = state.masterTracker[cid]?.workflow || ev.workflowCategory || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
-    const pool = state.associates.filter(a => a.empId !== curOwnerId)
-      .map(a => evaluateEligibilityForCase({ ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
-      .filter(canTakeCase).sort(compareEligibleCandidates);
-    if (!pool.length) continue;
-    const newAssoc = pool[0].associate;
-    state.masterTracker[cid] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Reassigned', acceptedAt: null };
-    raw.assignedOwnerId = newAssoc.empId; raw.acceptanceStatus = 'Reassigned';
-    raw.history = raw.history || []; raw.history.push({ ts, event: `Reassigned (${state.reassignTrigger})`, owner: newAssoc.name, by: getActiveTeamLead(), note: `From ${curOwnerName}` });
+    const caseWf = prevMt?.workflow || ev.workflowCategory || ((raw.workflowState || '').toLowerCase().includes('qc') ? 'QC' : 'Data Entry');
+
+    let newAssoc = null;
+    if (targetAssocId && targetAssocId !== 'AUTO') {
+      newAssoc = state.associates.find(a => a.empId === targetAssocId) || null;
+      if (!newAssoc || newAssoc.empId === curOwnerId) continue;
+    } else {
+      const pool = state.associates.filter(a => a.empId !== curOwnerId)
+        .map(a => evaluateEligibilityForCase({ ...ev, ...raw, ...pRes, weight }, a, caseWf, loadMap, null))
+        .filter(canTakeCase).sort(compareEligibleCandidates);
+      if (!pool.length) continue;
+      newAssoc = pool[0].associate;
+    }
+
+    const effWeight = getEffectiveCaseLoadForAssoc(raw, newAssoc, caseWf);
+    state.masterTracker[cid] = {
+      ...(prevMt || {}),
+      ownerId: newAssoc.empId,
+      ownerName: newAssoc.name,
+      workflow: caseWf,
+      assignedAt: ts,
+      accepted: false,
+      acceptanceStatus: targetAssocId !== 'AUTO' ? 'Assigned (Bulk Reassign)' : 'Reassigned',
+      acceptedAt: null,
+      previousDeOwnerId: prevMt?.previousDeOwnerId || ev.previousDeOwnerId || '',
+      previousDeOwnerName: prevMt?.previousDeOwnerName || ev.previousDeOwnerName || ''
+    };
+    raw.assignedOwnerId = newAssoc.empId;
+    raw.acceptanceStatus = state.masterTracker[cid].acceptanceStatus;
+    raw.history = raw.history || [];
+    raw.history.push({ ts, event: `Bulk Reassigned (${reason})`, owner: newAssoc.name, by: getActiveTeamLead(), note: `From ${curOwnerName}${notes ? ' — ' + notes : ''}` });
     if (curOwnerId) loadMap[curOwnerId] = Math.max(0, (loadMap[curOwnerId] || 0) - weight);
-    loadMap[newAssoc.empId] = (loadMap[newAssoc.empId] || 0) + weight;
+    loadMap[newAssoc.empId] = Number(((loadMap[newAssoc.empId] || 0) + effWeight).toFixed(2));
     moved.push({ caseId: cid, fromName: curOwnerName, toName: newAssoc.name, priority: pRes.priority });
-    logAudit({ action: 'REASSIGNED', caseId: cid, oldOwner: curOwnerName, newOwner: newAssoc.name, reason: state.reassignTrigger, assignedAt: ts });
+    logAudit({ action: 'REASSIGNED', caseId: cid, oldOwner: curOwnerName, newOwner: newAssoc.name, reason: `${reason}${notes ? ' | ' + notes : ''}`, assignedAt: ts });
   }
-  if (!moved.length) { showToast('No eligible replacement found.', 'rose'); return; }
+  if (!moved.length) { showToast('No eligible replacement found (or cases already owned by selected associate).', 'rose'); return; }
   state.selectedWorkbenchIds.clear();
   const fromSummary = [...new Set(moved.map(m => m.fromName))].join(', ');
-  state.lastNotificationPreview = { ts, trigger: state.reassignTrigger, fromName: fromSummary, approver: getActiveTeamLead(), items: moved };
+  state.lastNotificationPreview = { ts, trigger: reason, fromName: fromSummary, approver: getActiveTeamLead(), items: moved };
   runAssignmentEngine();
-  showToast(`Reassigned ${moved.length} case${moved.length===1?'':'s'}`, 'emerald');
+  showToast(`Reassigned ${moved.length} case${moved.length === 1 ? '' : 's'}`, 'emerald');
 }
 
 function openMissingDataModal(caseId) {
@@ -3955,8 +3982,12 @@ function renderWorkbench(el) {
   const uniq = fn => [...new Set(state.evaluatedCases.map(fn))].filter(Boolean).sort();
   const extraCount = [f.reportType, f.clinicalClass, f.causality, f.tag, f.seriousness].filter(v => v && v !== 'ALL').length + ((f.pastedList || '').trim() ? 1 : 0);
   const hasAnyAwareDate = state.rawCases.some(c => !!c.awareDate);
-  const dedAssignCount = state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)).length : rows.length;
-  const reassignCount = (state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)) : rows).filter(c => !!(state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId)).length;
+  const bulkTargetRows = state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)) : rows;
+  const reassignCount = bulkTargetRows.length;
+  const bulkLoadMap = f.showReassignPanel ? computeActiveWorkloadMap() : null;
+  const bulkWf = wfSel !== 'ALL' ? wfSel : (bulkTargetRows.length && bulkTargetRows.every(c => c.workflowCategory === bulkTargetRows[0].workflowCategory) ? bulkTargetRows[0].workflowCategory : null);
+  const bulkSampleCase = bulkTargetRows[0] || { priority: 'P2', weight: 1, workflowCategory: bulkWf || 'Data Entry' };
+  const bulkEligibleAssocs = f.showReassignPanel ? state.associates.map(a => evaluateEligibilityForCase(bulkSampleCase, a, bulkWf || a.workflowCategory, bulkLoadMap, null)).filter(m => bulkWf ? canTakeCase(m) : (m.cap > 0 && m.checks.filter(x => x.id !== 5 && x.id !== 2).every(x => x.pass))).sort(compareEligibleCandidates) : [];
 
   el.innerHTML = `
     <div class="space-y-3.5">
@@ -3994,18 +4025,17 @@ function renderWorkbench(el) {
             <option value="ASSIGNED" ${f.status==='ASSIGNED'?'selected':''}>Assigned</option>
             <option value="HELD" ${f.status==='HELD'?'selected':''}>Held</option>
           </select>
-          <button onclick="state.workbenchFilter.showDedicatedPanel=!state.workbenchFilter.showDedicatedPanel; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
-                  class="px-2.5 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.showDedicatedPanel||extraCount?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-700 border-slate-200 hover:border-slate-400'}" title="Toggle advanced filters and dedicated bulk assignment controls">
-            <span>Filters & Dedicated</span>
-            ${extraCount ? `<span class="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">${extraCount}</span>` : ''}
+          <button onclick="state.workbenchFilter.showReassignPanel=!state.workbenchFilter.showReassignPanel; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
+                  class="px-3 py-1.5 rounded-lg border font-medium inline-flex items-center gap-1.5 transition ${f.showReassignPanel?'bg-indigo-600 text-white border-indigo-600':'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'}" title="Bulk reassign selected or filtered cases to an eligible associate">
+            <span>Bulk Reassign</span>
+            ${state.selectedWorkbenchIds.size ? `<span class="px-1.5 py-0.2 rounded-full bg-white/20 text-[10px]">${state.selectedWorkbenchIds.size}</span>` : ''}
           </button>
           ${f.dueBucket !== 'ALL' ? `<button onclick="state.workbenchFilter.dueBucket='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-medium" title="Clear the active due-date bucket filter">Due: ${escHtml(f.dueBucket)} &times;</button>` : ''}
           ${f.workflowState && f.workflowState !== 'ALL' ? `<button onclick="state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[11px] font-medium" title="Clear the active workflow state filter">Workflow: ${escHtml(f.workflowState)} &times;</button>` : ''}
         </div>
         <div class="flex items-center gap-2 text-xs">
           ${pendingRec > 0 ? `<button onclick="bulkApproveSelected()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Approve selected or pending recommended assignments and commit them to the Master Tracker">Approve ${state.selectedWorkbenchIds.size ? `Selected (${state.selectedWorkbenchIds.size})` : `Pending (${pendingRec})`}</button>` : ''}
-          <button onclick="state.workbenchFilter.showReassignPanel=!state.workbenchFilter.showReassignPanel; renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))"
-                  class="px-3.5 py-1.5 rounded-lg font-medium transition ${f.showReassignPanel?'bg-indigo-600 text-white':'bg-slate-900 hover:bg-slate-800 text-white'}" title="Toggle the bulk reassignment panel to move cases between associates">Bulk Reassign</button>
+
         </div>
       </div>
 
@@ -4018,10 +4048,20 @@ function renderWorkbench(el) {
 
       ${f.showReassignPanel ? `
         <div class="bg-indigo-50/50 rounded-xl border border-indigo-200/80 p-4 space-y-3 text-xs">
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
             <div>
-              <label class="block font-medium text-slate-700 mb-1">Affected Owner</label>
-              <select onchange="state.workbenchFilter.owner=this.value; state.selectedWorkbenchIds.clear(); renderAll()" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white">
+              <label class="block font-medium text-slate-700 mb-1">Reassign To (Eligible Associate)</label>
+              <select id="bulkReassignTargetAssoc" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+                <option value="AUTO">Auto-select best eligible (per case)</option>
+                ${bulkEligibleAssocs.map(m => {
+                  const a = m.associate;
+                  return `<option value="${a.empId}">${escHtml(a.name)} — ${escHtml(a.workflowCategory)} (${Math.floor(m.openLoad)}/${Math.floor(m.cap)} cases, ${Math.floor(m.remCap)} left, ${Math.round(m.utilBefore)}%)</option>`;
+                }).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block font-medium text-slate-700 mb-1">Filter by Current Owner</label>
+              <select onchange="state.workbenchFilter.owner=this.value; state.selectedWorkbenchIds.clear(); renderAll()" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
                 <option value="ALL" ${f.owner==='ALL'?'selected':''}>All Filtered Owners</option>
                 ${ownersWithCases.map(a => {
                   const cnt = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId).length;
@@ -4031,51 +4071,18 @@ function renderWorkbench(el) {
             </div>
             <div>
               <label class="block font-medium text-slate-700 mb-1">Reassignment Reason</label>
-              <select onchange="state.reassignTrigger=this.value" class="w-full border border-slate-200 rounded-lg px-3 py-1.5 bg-white">
-                ${['Unplanned Leave','Shift Change','Capacity Reduction','Extended Non-Acceptance','Technical Access Issue','Priority Escalation'].map(t=>`<option value="${t}" ${state.reassignTrigger===t?'selected':''}>${t}</option>`).join('')}
+              <select onchange="state.reassignTrigger=this.value" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+                ${['Unplanned Leave','Shift Change','Capacity Reduction','Extended Non-Acceptance','Technical Access Issue','Priority Escalation','Supervisor Discretion'].map(t=>`<option value="${t}" ${state.reassignTrigger===t?'selected':''}>${t}</option>`).join('')}
               </select>
             </div>
             <div class="flex items-center justify-end gap-2">
-              <button onclick="executeWorkbenchBulkReassign()" class="w-full md:w-auto px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Reassign all selected (or filtered) assigned cases to eligible associates">Reassign ${state.selectedWorkbenchIds.size ? `Selected (${reassignCount})` : `Filtered (${reassignCount})`}</button>
+              <button onclick="executeWorkbenchBulkReassign()" class="w-full px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Reassign selected or filtered cases to the chosen eligible associate">Reassign ${state.selectedWorkbenchIds.size ? `Selected (${reassignCount})` : `Filtered (${reassignCount})`}</button>
             </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="bulkReassignNotes" type="text" placeholder="Optional reassignment notes (logged in case history & audit trail)..." class="flex-1 min-w-[240px] border border-slate-200 rounded-lg px-3 py-1.5 bg-white">
           </div>
           ${state.lastNotificationPreview ? `<div class="bg-white rounded-lg border border-indigo-100 p-3 text-[11px] text-slate-600 space-y-0.5"><div class="font-semibold text-slate-900">Notification Summary Logged (${escHtml(state.lastNotificationPreview.trigger)})</div><div>Previous owner(s) <strong>${escHtml(state.lastNotificationPreview.fromName)}</strong> relieved of ${state.lastNotificationPreview.items.length} case(s) → ${state.lastNotificationPreview.items.slice(0, 8).map(i=>`${i.caseId} → ${i.toName}`).join(', ')}${state.lastNotificationPreview.items.length>8?` +${state.lastNotificationPreview.items.length-8} more`:''}.</div></div>` : ''}
-        </div>
-      ` : ''}
-
-      ${f.showDedicatedPanel ? `
-        <div class="bg-slate-50/80 rounded-xl border border-slate-200/90 p-4 space-y-3 text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-slate-500 font-medium mr-1">Presets:</span>
-              ${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU'].map(p => `<button onclick="applyWorkbenchPreset('${p}')" class="px-2.5 py-1 rounded-lg border ${f.tag===p?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium" title="Filter cases matching this dedicated category preset">${p}</button>`).join('')}
-              <button onclick="applyWorkbenchPreset('YES_OR_BLANK')" class="px-2.5 py-1 rounded-lg border ${f.causality==='YES_OR_BLANK'?'bg-slate-900 text-white border-slate-900':'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'} font-medium" title="Filter cases where Causality is Yes or Blank">Yes / Blank Causality</button>
-              <button onclick="applyWorkbenchPreset('RESET')" class="px-2 py-1 text-slate-500 hover:text-slate-900" title="Clear all advanced filters and pasted case/study IDs">Clear filters</button>
-            </div>
-            <span class="text-[11px] text-slate-500">${rows.length} matching case${rows.length===1?'':'s'}</span>
-          </div>
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            <div class="lg:col-span-2 space-y-2.5">
-              <textarea id="wbPastedInput" rows="2" oninput="state.workbenchFilter.pastedList=this.value; preserveFocusRender('wbPastedInput', ()=>renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent')))" placeholder="Paste Study/Protocol IDs or Case IDs (comma or newline separated)..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 font-mono text-xs bg-white">${escHtml(f.pastedList || '')}</textarea>
-              <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                <select onchange="state.workbenchFilter.reportType=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Report Type: All</option>${uniq(c=>c.reportType).map(v=>`<option value="${escHtml(v)}" ${f.reportType===v?'selected':''}>${escHtml(v)}</option>`).join('')}</select>
-                <select onchange="state.workbenchFilter.clinicalClass=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Class: All</option>${uniq(c=>c.clinicalClass||'(blank)').map(v=>`<option value="${escHtml(v)}" ${f.clinicalClass===v?'selected':''}>${escHtml(v)}</option>`).join('')}</select>
-                <select onchange="state.workbenchFilter.causality=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL" ${f.causality==='ALL'?'selected':''}>Causality: All</option><option value="YES_OR_BLANK" ${f.causality==='YES_OR_BLANK'?'selected':''}>Yes or Blank</option><option value="Yes" ${f.causality==='Yes'?'selected':''}>Yes</option><option value="No" ${f.causality==='No'?'selected':''}>No</option><option value="(blank)" ${f.causality==='(blank)'?'selected':''}>Blank</option></select>
-                <select onchange="state.workbenchFilter.tag=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Category: All</option>${['Safety Acquisition','Line Listing','Bulk Corrections','EOSU','(none)'].map(v=>`<option value="${v}" ${f.tag===v?'selected':''}>${v}</option>`).join('')}</select>
-                <select onchange="state.workbenchFilter.seriousness=this.value; renderAll()" class="border border-slate-200 rounded-lg px-2 py-1.5 bg-white"><option value="ALL">Seriousness: All</option><option value="Serious" ${f.seriousness==='Serious'?'selected':''}>Serious</option><option value="Non-Serious" ${f.seriousness==='Non-Serious'?'selected':''}>Non-Serious</option></select>
-              </div>
-            </div>
-            <div class="bg-white rounded-lg border border-slate-200 p-3 flex flex-col justify-between space-y-2">
-              <div class="space-y-2">
-                <div class="font-semibold text-slate-900">Dedicated Bulk Assignment</div>
-                <select id="dedTargetAssoc" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">${activeAssocs.map(a=>`<option value="${a.empId}">${escHtml(a.name)} (${a.workflowCategory==='Data Entry'?'DE':a.workflowCategory})</option>`).join('')||'<option value="">Upload Resource Master</option>'}</select>
-                <select id="dedTargetTag" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white"><option value="Safety Acquisition">Safety Acquisition</option><option value="Line Listing">Line Listing</option><option value="Bulk Corrections">Bulk Corrections</option><option value="EOSU">EOSU</option><option value="Yes/Blank Causality">Yes or Blank Causality</option></select>
-                <label class="flex items-center gap-2 text-slate-600 cursor-pointer"><input id="dedSaveRule" type="checkbox" class="rounded border-slate-300"><span>Save Study/Case list as persistent rule</span></label>
-              </div>
-              <button onclick="executeDedicatedBulkAssign()" class="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Assign all matched cases to the selected dedicated associate">Assign ${state.selectedWorkbenchIds.size ? `Selected (${dedAssignCount})` : `Filtered (${dedAssignCount})`}</button>
-            </div>
-          </div>
-          ${state.dedicatedRules.length ? `<div class="pt-1 flex flex-wrap items-center gap-1.5"><span class="font-medium text-slate-500">Saved Rules:</span>${state.dedicatedRules.map(r => { const a = state.associates.find(x => x.empId === r.associateId); return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-800 text-[11px]"><strong>${escHtml(r.pattern)}</strong> → ${escHtml(a ? a.name : r.associateId)} <button onclick="removeDedicatedRule('${r.id}')" class="text-slate-400 hover:text-red-600" title="Remove this saved dedicated routing rule">&times;</button></span>`; }).join('')}</div>` : ''}
         </div>
       ` : ''}
 
