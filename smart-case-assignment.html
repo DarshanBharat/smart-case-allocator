@@ -3950,6 +3950,7 @@ function renderWorkbench(el) {
   const ownersWithCases = state.associates.filter(a => a.unplannedLeave || state.rawCases.some(c => state.masterTracker[c.caseId]?.ownerId === a.empId));
   const uniq = fn => [...new Set(state.evaluatedCases.map(fn))].filter(Boolean).sort();
   const extraCount = [f.reportType, f.clinicalClass, f.causality, f.tag, f.seriousness].filter(v => v && v !== 'ALL').length + ((f.pastedList || '').trim() ? 1 : 0);
+  const hasAnyAwareDate = state.rawCases.some(c => !!c.awareDate);
   const dedAssignCount = state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)).length : rows.length;
   const reassignCount = (state.selectedWorkbenchIds.size ? rows.filter(c => state.selectedWorkbenchIds.has(c.caseId)) : rows).filter(c => !!(state.masterTracker[c.caseId]?.ownerId || c.currentOwnerId)).length;
 
@@ -4003,6 +4004,13 @@ function renderWorkbench(el) {
                   class="px-3.5 py-1.5 rounded-lg font-medium transition ${f.showReassignPanel?'bg-indigo-600 text-white':'bg-slate-900 hover:bg-slate-800 text-white'}" title="Toggle the bulk reassignment panel to move cases between associates">Bulk Reassign</button>
         </div>
       </div>
+
+      ${state.workbenchDateMode === 'short' && state.rawCases.length && !hasAnyAwareDate ? `
+        <div class="bg-amber-50/80 border border-amber-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span><strong>Re-upload ARGUS Worklist required:</strong> your saved session was loaded before Aware Date (Col G) tracking was added. Re-upload the worklist once to compute Short Reporting Dates.</span>
+          <button onclick="openUploadModal()" title="Open Input Files to re-upload your ARGUS Worklist with Aware Date" class="px-3 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white font-medium shrink-0">Re-upload Worklist</button>
+        </div>
+      ` : ''}
 
       ${f.showReassignPanel ? `
         <div class="bg-indigo-50/50 rounded-xl border border-indigo-200/80 p-4 space-y-3 text-xs">
@@ -4130,7 +4138,7 @@ function renderWorkbench(el) {
                         if (state.workbenchDateMode === 'short') {
                           const sr = getShortReportingInfo(c);
                           if (sr) return `${dueBadge(sr.label, sr.tone)}<div class="text-[11px] text-indigo-700 font-medium mt-0.5 tabular-nums">${sr.date} <span class="text-slate-400 font-normal">/ ${c.kpiDueDate || '—'}</span></div><div class="text-[10px] text-slate-400 tabular-nums">Aware ${c.awareDate} + ${sr.days}d</div>`;
-                          return `${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div><div class="text-[10px] text-slate-400">${!hasShortReporting() ? 'Upload Short Reporting file' : (!c.awareDate ? 'No Aware Date' : 'Reg Due (not in file)')}</div>`;
+                          return `${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div><div class="text-[10px] text-slate-400">${!hasShortReporting() ? 'Upload Short Reporting file' : (!c.awareDate ? (!hasAnyAwareDate ? 'Re-upload Worklist for Aware Date' : 'No Aware Date') : 'Reg Due (not in file)')}</div>`;
                         }
                         return `${dueBadge(c.dueRiskLabel, c.dueRiskTone)}<div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${c.regDueDate || '—'} / ${c.kpiDueDate || '—'}</div>`;
                       })()}</td>
