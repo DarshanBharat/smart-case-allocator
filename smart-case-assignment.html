@@ -1568,6 +1568,12 @@ function findDedicatedMapping(c) {
   return null;
 }
 
+function getInScopeWorkflowForCase(raw) {
+  if (evaluateStep2Filters(raw, 'Data Entry').inScope) return 'Data Entry';
+  if (evaluateStep2Filters(raw, 'QC').inScope) return 'QC';
+  return null;
+}
+
 function seedMasterTrackerFromCases() {
   const preserved = {};
   for (const [cid, entry] of Object.entries(state.masterTracker || {})) {
@@ -1575,21 +1581,20 @@ function seedMasterTrackerFromCases() {
   }
   state.masterTracker = preserved;
   for (const c of state.rawCases) {
-    if (c.assignedOwnerId && !state.masterTracker[c.caseId]) {
-      const assoc = findAssociateByOwnerRef(c.assignedOwnerId, c.assignedOwnerId);
-      const wfLow = (c.workflowState || '').toLowerCase();
-      const wfCat = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC' : 'Data Entry';
-      state.masterTracker[c.caseId] = {
-        ownerId: assoc ? assoc.empId : c.assignedOwnerId,
-        ownerName: assoc ? assoc.name : c.assignedOwnerId.split('_')[0].trim(),
-        workflow: wfCat, assignedAt: new Date().toISOString(),
-        accepted: c.acceptanceStatus === 'Accepted',
-        acceptanceStatus: c.acceptanceStatus || 'Accepted',
-        acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null,
-        previousDeOwnerId: c.previousDeOwnerId || '',
-        previousDeOwnerName: c.previousDeOwnerName || ''
-      };
-    }
+    if (!c.assignedOwnerId || state.masterTracker[c.caseId]) continue;
+    const wfCat = getInScopeWorkflowForCase(c);
+    if (!wfCat) continue; // never add out-of-scope / excluded ARGUS cases to Master Tracker
+    const assoc = findAssociateByOwnerRef(c.assignedOwnerId, c.assignedOwnerId);
+    state.masterTracker[c.caseId] = {
+      ownerId: assoc ? assoc.empId : c.assignedOwnerId,
+      ownerName: assoc ? assoc.name : c.assignedOwnerId.split('_')[0].trim(),
+      workflow: wfCat, assignedAt: new Date().toISOString(),
+      accepted: c.acceptanceStatus === 'Accepted',
+      acceptanceStatus: c.acceptanceStatus || 'Accepted',
+      acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null,
+      previousDeOwnerId: c.previousDeOwnerId || '',
+      previousDeOwnerName: c.previousDeOwnerName || ''
+    };
   }
 }
 
@@ -1605,6 +1610,7 @@ function computeActiveWorkloadMap(workflowFilter = null) {
   for (const c of state.rawCases) {
     const mt = state.masterTracker[c.caseId];
     if (!mt || !mt.ownerId || mt.completed) continue;
+    if (!getInScopeWorkflowForCase(c)) continue;
     if (workflowFilter && workflowFilter !== 'ALL' && mt.workflow !== workflowFilter) continue;
     const assoc = state.associates.find(a => a.empId === mt.ownerId);
     const effLoad = getEffectiveCaseLoadForAssoc(c, assoc, mt.workflow);
@@ -1720,17 +1726,23 @@ function runAssignmentEngine() {
     if (mt.completed && mt.ownerId) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
     if (mt.previousDeOwnerId) completedMap[mt.previousDeOwnerId] = (completedMap[mt.previousDeOwnerId] || 0) + 1;
   }
-  // Duplicate prevention: a worklist case that already has an owner in ARGUS but is missing from the
-  // Master Tracker is treated as already allocated (registered in the tracker, never re-assigned).
+  // Duplicate prevention: register in-scope worklist cases that already have an owner in ARGUS
+  // (never add out-of-scope/excluded ARGUS cases, and prune any out-of-scope entries auto-seeded in older sessions).
   for (const raw of state.rawCases) {
+    const inScopeWf = getInScopeWorkflowForCase(raw);
+    if (!inScopeWf) {
+      if (state.masterTracker[raw.caseId] && !state.masterTracker[raw.caseId].fromTrackerFile) {
+        delete state.masterTracker[raw.caseId];
+      }
+      continue;
+    }
     const ownerRef = cleanStr(raw.assignedOwnerId);
     if (state.masterTracker[raw.caseId] || !ownerRef) continue;
     const owner = findAssociateByOwnerRef(ownerRef, ownerRef);
-    const wl = (raw.workflowState || '').toLowerCase();
     state.masterTracker[raw.caseId] = {
       ownerId: owner ? owner.empId : ownerRef,
       ownerName: owner ? owner.name : ownerRef.split('_')[0].trim(),
-      workflow: (wl.includes('quality') || wl.includes('qc')) ? 'QC' : 'Data Entry',
+      workflow: inScopeWf,
       assignedAt: nowIso, accepted: false,
       acceptanceStatus: raw.acceptanceStatus || 'Assigned in ARGUS',
       acceptedAt: null, fromArgusOwner: true
