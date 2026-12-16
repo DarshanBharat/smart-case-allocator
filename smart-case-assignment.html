@@ -863,7 +863,7 @@ function handleDragOver(e, id) { e.preventDefault(); document.getElementById(id)
 function handleDragLeave(e, id) { document.getElementById(id)?.classList.remove('drop-active'); }
 function handleDrop(e, mode) {
   e.preventDefault();
-  ['dropOnboardMaster','dropOnboardWorklist','dropOnboardTracker','modalDropMaster','modalDropWorklist','modalDropTracker'].forEach(id => document.getElementById(id)?.classList.remove('drop-active'));
+  ['dropOnboardMaster','dropOnboardWorklist','dropOnboardTracker','dropOnboardShort','modalDropMaster','modalDropWorklist','modalDropTracker','modalDropShort'].forEach(id => document.getElementById(id)?.classList.remove('drop-active'));
   const file = e.dataTransfer?.files?.[0];
   if (file) handleFileUpload(file, mode);
 }
@@ -879,6 +879,13 @@ function handleFileUpload(file, mode) {
       const notes = [];
 
       const trackerName = sheetNames.find(n => /master\s*tracker|assignment\s*master/i.test(n)) ||
+        sheetNames.find(n => {
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, range: 0 });
+          const hdr = (rows[0] || []).map(x => String(x || '').trim().toLowerCase());
+          const hasCase = hdr.some(h => h === 'case number' || h === 'case id');
+          const hasTrackerCols = hdr.some(h => h === 'assigned to' || h === 'state mapping' || h === 'assigned owner');
+          return hasCase && hasTrackerCols;
+        }) ||
         (mode === 'tracker' ? sheetNames[0] : null);
       if (trackerName && mode === 'tracker') {
         const count = parseMasterTrackerSheet(wb.Sheets[trackerName], file.name);
@@ -1293,6 +1300,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const baseHeaders = origHdr.filter(h => !extraSet.has(h.toLowerCase()));
   if (!state.worklistHeaders.length && baseHeaders.length >= 10) state.worklistHeaders = baseHeaders;
 
+  state.masterTracker = {};
   let count = 0;
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -1300,18 +1308,22 @@ function parseMasterTrackerSheet(sheet, fileName) {
     if (!cid) continue;
     const rawOwner = iOwner >= 0 ? cleanStr(r[iOwner]) : '';
     const rawOwnerId = iOwnerId >= 0 ? cleanStr(r[iOwnerId]) : '';
-    const assoc = findAssociateByOwnerRef(rawOwnerId, rawOwner);
-    const prevOwnerStr = iPrevOwner >= 0 ? cleanStr(r[iPrevOwner]) : '';
-    const prevAssoc = prevOwnerStr ? findAssociateByOwnerRef('', prevOwnerStr) : null;
-    const wfStr = (iWf >= 0 ? cleanStr(r[iWf]) : '').toLowerCase();
-    const wfCat = (wfStr.includes('qc') || wfStr.includes('quality')) ? 'QC' : 'Data Entry';
-    const accStatus = (iStatus >= 0 ? cleanStr(r[iStatus]) : '') || 'Tracked';
-    const compStatusStr = iCompStatus >= 0 ? cleanStr(r[iCompStatus]) : '';
-    const compFlagStr = iCompleted >= 0 ? cleanStr(r[iCompleted]).toLowerCase() : '';
     const closureRaw = iClosure >= 0 ? cleanStr(r[iClosure]) : '';
     const closureDate = excelSerialToISO(closureRaw) || (closureRaw ? closureRaw.slice(0, 10) : '');
     const stateMappingRaw = iWf >= 0 ? cleanStr(r[iWf]) : '';
+    const compStatusStr = iCompStatus >= 0 ? cleanStr(r[iCompStatus]) : '';
+    const compFlagStr = iCompleted >= 0 ? cleanStr(r[iCompleted]).toLowerCase() : '';
     const isCompleted = !!closureDate || stateMappingRaw.toLowerCase() === 'closed' || compFlagStr === 'yes' || compFlagStr === 'true' || compStatusStr.toLowerCase().includes('completed') || compStatusStr.toLowerCase().includes('closed');
+    // Skip unassigned / blank template rows in 58-column worklist-style trackers
+    if (!rawOwner && !rawOwnerId && !isCompleted) continue;
+    const assoc = findAssociateByOwnerRef(rawOwnerId, rawOwner);
+    const prevOwnerStr = iPrevOwner >= 0 ? cleanStr(r[iPrevOwner]) : '';
+    const prevAssoc = prevOwnerStr ? findAssociateByOwnerRef('', prevOwnerStr) : null;
+    const argusStStr = iArgusState >= 0 ? cleanStr(r[iArgusState]) : '';
+    const prevStStr = iPrevState >= 0 ? cleanStr(r[iPrevState]) : '';
+    const wfHint = `${stateMappingRaw} ${prevStStr} ${argusStStr}`.toLowerCase();
+    const wfCat = (wfHint.includes('qc') || wfHint.includes('quality')) ? 'QC' : 'Data Entry';
+    const accStatus = (iStatus >= 0 ? cleanStr(r[iStatus]) : '') || 'Tracked';
     const worklistRowObj = {};
     origHdr.forEach((hName, cIdx) => {
       if (!extraSet.has(hName.toLowerCase())) worklistRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : '';
@@ -1344,7 +1356,23 @@ function parseMasterTrackerSheet(sheet, fileName) {
     count++;
   }
   state.trackerFileName = fileName;
+  resolveTrackerOwnersAgainstAssociates();
   return count;
+}
+
+function resolveTrackerOwnersAgainstAssociates() {
+  if (!state.associates.length) return;
+  for (const mt of Object.values(state.masterTracker || {})) {
+    if (!mt) continue;
+    if (mt.ownerId || mt.ownerName) {
+      const a = findAssociateByOwnerRef(mt.ownerId, mt.ownerName);
+      if (a) { mt.ownerId = a.empId; mt.ownerName = a.name; }
+    }
+    if (mt.previousDeOwnerId || mt.previousDeOwnerName) {
+      const pa = findAssociateByOwnerRef(mt.previousDeOwnerId, mt.previousDeOwnerName);
+      if (pa) { mt.previousDeOwnerId = pa.empId; mt.previousDeOwnerName = pa.name; }
+    }
+  }
 }
 
 function parseFte(v) {
@@ -1434,6 +1462,7 @@ function parseMasterSheet(sheet, fileName) {
   if (parsed.length) {
     state.associates = parsed;
     state.masterFileName = fileName;
+    resolveTrackerOwnersAgainstAssociates();
     if (hasWorklist()) seedMasterTrackerFromCases();
   }
   return parsed.length;
@@ -1775,6 +1804,7 @@ function runAssignmentEngine() {
     }
   });
 
+  resolveTrackerOwnersAgainstAssociates();
   // Step 3 / Step 7 Reconciliation:
   // 1) Auto-close tracked cases that disappeared from the latest ARGUS Worklist (e.g. closed after QC) and reopen if they reappear.
   const nowIso = new Date().toISOString();
@@ -3784,7 +3814,7 @@ function getPodAssociates() {
 
 function downloadBlankMasterTrackerTemplate() {
   const wb = XLSX.utils.book_new();
-  const headers = ['Case ID', 'Owner ID', 'Assigned Owner', 'Workflow', 'Acceptance Status', 'Priority', 'Study ID', 'Product', 'Assigned At', 'Accepted At'];
+  const headers = ['Case Number', 'Initial/Followup', 'Priority', 'Country', 'Initial GSK Receipt Date', 'Initial Central Receipt Date', 'Aware Date', 'Latest FU GSK Receipt Date', 'Latest FU Central Receipt Date', 'Earliest Initial/FU GSK Receipt Date', 'Earliest Initial/FU Central Receipt Date', 'On Day from Initial/FU GSK Receipt Date', 'Latest WF Route Date', 'Due Soon', 'Due Soon Category', 'Amendment_followup_tracking_memo', 'Report Type', 'Study Number', 'Product Name', 'Generic Name', 'First Suspect Product Group ', 'Description Reported', 'Preferred Term', 'State Name', 'Is SUSAR', 'Is Serious', 'Is Fatal', 'Is Life Threatening', 'Is Causality', 'Assigned User Name', 'WorkList Type', 'Site Description', 'Reporter Type', 'Case Has ViiV Suspect', 'Intermediary', 'Owner Name', 'Comment Text', 'Attachment Classification', 'E2B Partner Type', 'E2B Date Imported', 'E2B Company Number Ref', 'E2B Authority Number Ref', 'Is Current Follow up Significant', 'Is Current Follow an amendment', 'Uncoded Product', 'Uncoded Event', 'Case Type Classification', 'Invalid case Flag', 'Regulatory Due Date Derived', 'KPI Due Date Derived', 'Timeline category', 'Seriousness type', 'Assigned To', 'Assigned date & time', 'State Mapping', 'Closure date', 'Previous State Name', 'KPI Met Status (Yes/No)'];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers]), 'Master_Tracker');
   XLSX.writeFile(wb, 'Master_Tracker_Template.xlsx');
   showToast('Downloaded Master_Tracker_Template.xlsx', 'emerald');
