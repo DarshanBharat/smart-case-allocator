@@ -3426,7 +3426,7 @@ function buildMasterTrackerExportRows() {
     ? state.worklistHeaders.filter(h => !TRACKER_EXTRA_COLS.some(e => e.toLowerCase() === h.toLowerCase()))
     : fallbackHeaders;
 
-  return entries.map(([cid, mt]) => {
+  const entriesRows = entries.map(([cid, mt]) => {
     const raw = rawMap[cid] || {};
     const ev = evalMap[cid] || {};
     const srcObj = raw.rawRowObj || mt.worklistRowObj || null;
@@ -3474,6 +3474,47 @@ function buildMasterTrackerExportRows() {
     row['KPI Met Status (Yes/No)'] = kpiMet;
     return row;
   });
+
+  // Also include in-scope "No action" states (QC done, MR pending, DC pending, Intake, Invalid) from the
+  // current worklist that are not already in masterTracker, leaving the 6 trailing tracker columns blank.
+  const trackedIds = new Set(entries.map(([cid]) => cid));
+  const extraRows = [];
+  for (const raw of state.rawCases) {
+    if (!raw || !raw.caseId || trackedIds.has(raw.caseId)) continue;
+    const mapped = mapArgusState(raw.workflowState);
+    if (mapped.action !== 'No action') continue;
+    const nonWfPass = evaluateStep2Filters(raw, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
+    if (!nonWfPass) continue;
+    trackedIds.add(raw.caseId);
+    const row = {};
+    if (raw.rawRowObj) {
+      baseHeaders.forEach(h => { row[h] = raw.rawRowObj[h] !== undefined ? raw.rawRowObj[h] : ''; });
+      if (!row[baseHeaders[0]]) row[baseHeaders[0]] = raw.caseId;
+    } else {
+      row['Case Number'] = raw.caseId;
+      row['Initial/Followup'] = raw.initialOrFollowup || '';
+      row['Aware Date'] = raw.awareDate || '';
+      row['Report Type'] = raw.reportType || '';
+      row['Study ID'] = raw.studyId || '';
+      row['First Suspect Product'] = raw.product || '';
+      row['State Name'] = raw.workflowState || '';
+      row['Is Serious'] = raw.seriousness || '';
+      row['Is Fatal'] = raw.fatal ? 'Yes' : 'No';
+      row['Is SUSAR'] = raw.susar ? 'Yes' : 'No';
+      row['Assigned User Name'] = raw.assignedOwnerId || '';
+      row['Case Type Classification'] = raw.clinicalClass || '';
+      row['Regulatory Due Date Derived'] = raw.regDueDate || '';
+      row['KPI Due Date Derived'] = raw.kpiDueDate || '';
+    }
+    row['Assigned To'] = '';
+    row['Assigned date & time'] = '';
+    row['State Mapping'] = '';
+    row['Closure date'] = '';
+    row['Previous State Name'] = '';
+    row['KPI Met Status (Yes/No)'] = '';
+    extraRows.push(row);
+  }
+  return [...entriesRows, ...extraRows];
 }
 
 function exportMasterTrackerWorkbook() {
