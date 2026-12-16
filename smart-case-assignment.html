@@ -119,9 +119,6 @@
               <span id="lblTracker" class="truncate text-slate-500">Master Tracker: Required</span>
             </div>
           </div>
-          <div class="flex items-center gap-3 text-[11px] text-slate-500 shrink-0">
-            <span id="runIdBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded bg-white border border-slate-200/80 text-slate-600 font-mono text-[10px]">No run</span>
-          </div>
         </div>
       </header>
 
@@ -4870,7 +4867,6 @@ function updateSourceIndicators() {
   document.getElementById('btnNavDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
   document.getElementById('btnRunEngine').disabled = !(hasMaster() && hasWorklist() && hasTracker());
   document.getElementById('btnSidebarExport')?.classList.toggle('hidden', !hasAny);
-  document.getElementById('runIdBadge').textContent = state.runId || 'No run';
   const pb = document.getElementById('partialUploadBanner');
   const missing = [];
   if (!hasMaster()) missing.push('Resource Master');
