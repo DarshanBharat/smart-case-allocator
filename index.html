@@ -4298,7 +4298,19 @@ function renderWorkbench(el) {
   const hasAnyAwareDate = state.rawCases.some(c => !!c.awareDate);
   const assignableRows = rows.filter(c => !c.isReadOnlyState);
   const bulkTargetRows = state.selectedWorkbenchIds.size ? assignableRows.filter(c => state.selectedWorkbenchIds.has(c.caseId)) : assignableRows;
-  const allStateMappings = [...new Set([...state.evaluatedCases, ...(state.otherStateCases || [])].map(c => c.stateMapping).filter(Boolean))];
+  const allWbCases = [...state.evaluatedCases, ...(state.otherStateCases || [])];
+  const smSel = f.stateMapping || (wfSel === 'Data Entry' ? 'DE pending' : wfSel === 'QC' ? 'QC pending' : 'ALL');
+  const stateCategories = [
+    { key: 'ALL', label: 'All', dot: '', active: 'bg-white text-slate-900 shadow-sm', idle: 'text-slate-600 hover:text-slate-900', tip: 'Show all state mapping categories in the workbench' },
+    { key: 'DE pending', label: 'DE pending', dot: 'bg-blue-600', active: 'bg-white text-blue-700 shadow-sm', idle: 'text-slate-600 hover:text-blue-700', tip: 'Show only DE pending (Data Entry) cases' },
+    { key: 'QC pending', label: 'QC pending', dot: 'bg-violet-600', active: 'bg-white text-violet-700 shadow-sm', idle: 'text-slate-600 hover:text-violet-700', tip: 'Show only QC pending cases' },
+    { key: 'QC done', label: 'QC done', dot: 'bg-emerald-600', active: 'bg-white text-emerald-700 shadow-sm', idle: 'text-slate-600 hover:text-emerald-700', tip: 'Show only QC done (not allocated) cases' },
+    { key: 'MR pending', label: 'MR pending', dot: 'bg-amber-500', active: 'bg-white text-amber-800 shadow-sm', idle: 'text-slate-600 hover:text-amber-800', tip: 'Show only MR pending (not allocated) cases' },
+    { key: 'DC pending', label: 'DC pending', dot: 'bg-cyan-600', active: 'bg-white text-cyan-800 shadow-sm', idle: 'text-slate-600 hover:text-cyan-800', tip: 'Show only DC pending (not allocated) cases' },
+    { key: 'Intake', label: 'Intake', dot: 'bg-slate-500', active: 'bg-white text-slate-800 shadow-sm', idle: 'text-slate-600 hover:text-slate-800', tip: 'Show only Intake (not allocated) cases' },
+    { key: 'Invalid', label: 'Invalid', dot: 'bg-rose-500', active: 'bg-white text-rose-700 shadow-sm', idle: 'text-slate-600 hover:text-rose-700', tip: 'Show only Invalid (not allocated) cases' },
+    { key: 'Closed', label: 'Closed', dot: 'bg-slate-400', active: 'bg-white text-slate-700 shadow-sm', idle: 'text-slate-600 hover:text-slate-700', tip: 'Show only Closed (not allocated) cases' }
+  ];
   const reassignCount = bulkTargetRows.length;
   const bulkLoadMap = f.showReassignPanel ? computeActiveWorkloadMap() : null;
   const bulkWf = wfSel !== 'ALL' ? wfSel : (bulkTargetRows.length && bulkTargetRows.every(c => c.workflowCategory === bulkTargetRows[0].workflowCategory) ? bulkTargetRows[0].workflowCategory : null);
@@ -4318,10 +4330,12 @@ function renderWorkbench(el) {
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2 text-xs">
-          <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Filter Assignment Workbench by workflow">
-            <button onclick="state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${wfSel==='ALL'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}" title="Show both Data Entry and QC cases in the workbench">All</button>
-            <button onclick="state.workbenchFilter.workflow='Data Entry'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='Data Entry'?'bg-white text-blue-700 shadow-sm':'text-slate-600 hover:text-blue-700'}" title="Filter workbench to show only Data Entry cases"><span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>Data Entry</button>
-            <button onclick="state.workbenchFilter.workflow='QC'; state.workbenchFilter.workflowState='ALL'; renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${wfSel==='QC'?'bg-white text-violet-700 shadow-sm':'text-slate-600 hover:text-violet-700'}" title="Filter workbench to show only QC cases"><span class="w-1.5 h-1.5 rounded-full bg-violet-600"></span>QC</button>
+          <div class="inline-flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 gap-0.5" title="Filter Assignment Workbench by State Mapping category">
+            ${stateCategories.map(cat => {
+              const cnt = cat.key === 'ALL' ? allWbCases.length : allWbCases.filter(c => c.stateMapping === cat.key).length;
+              const isAct = smSel === cat.key;
+              return `<button onclick="state.workbenchFilter.stateMapping='${cat.key}'; state.workbenchFilter.workflow='ALL'; state.workbenchFilter.workflowState='ALL'; state.selectedWorkbenchIds.clear(); renderAll()" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap inline-flex items-center gap-1.5 ${isAct ? cat.active : cat.idle}" title="${cat.tip}">${cat.dot ? `<span class="w-1.5 h-1.5 rounded-full ${cat.dot}"></span>` : ''}<span>${cat.label}</span><span class="text-[10px] opacity-70 tabular-nums">(${cnt})</span></button>`;
+            }).join('')}
           </div>
           <div class="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 shrink-0" title="Switch displayed due date (does not change priority or allocation)">
             <button onclick="state.workbenchDateMode='regulatory'; saveSession(); renderWorkbench(document.getElementById('slotWorkbench')||document.getElementById('mainContent'))" class="px-2.5 py-1 rounded-md font-medium transition whitespace-nowrap ${(state.workbenchDateMode||'regulatory')==='regulatory'?'bg-white text-slate-900 shadow-sm':'text-slate-600 hover:text-slate-900'}" title="Display the standard Regulatory Due Date from the ARGUS Worklist">Regulatory Date</button>
@@ -4334,13 +4348,6 @@ function renderWorkbench(el) {
             ${ownersWithCases.map(a => {
               const cnt = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId).length;
               return `<option value="${a.empId}" ${f.owner===a.empId?'selected':''}>${escHtml(a.name)} (${cnt})${a.unplannedLeave?' — Leave':''}</option>`;
-            }).join('')}
-          </select>
-          <select onchange="state.workbenchFilter.stateMapping=this.value; state.selectedWorkbenchIds.clear(); renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5" title="Filter by State Mapping (includes non-allocated states)">
-            <option value="ALL" ${(f.stateMapping||'ALL')==='ALL'?'selected':''}>All State Mappings</option>
-            ${allStateMappings.map(sm => {
-              const cnt = [...state.evaluatedCases, ...(state.otherStateCases || [])].filter(c => c.stateMapping === sm).length;
-              return `<option value="${escHtml(sm)}" ${f.stateMapping===sm?'selected':''}>${escHtml(sm)} (${cnt})</option>`;
             }).join('')}
           </select>
           <select onchange="state.workbenchFilter.status=this.value; renderAll()" class="bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
