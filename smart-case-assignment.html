@@ -1052,7 +1052,6 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
   const prodNameIdx = hdrs.indexOf('product name');
   const dueSoonIdx = hdrs.indexOf('due soon');
   const serTypeIdx = hdrs.indexOf('seriousness type');
-  const commentIdx = hdrs.indexOf('comment text');
   const parsed = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -1069,9 +1068,6 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const fatalFlag = toBool(get(r, 'fatal')) || (serTypeIdx >= 0 && String(r[serTypeIdx] || '').toLowerCase().includes('fatal'));
     const rawRowObj = {};
     origHeaders.forEach((hName, cIdx) => { rawRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : ''; });
-    const commentTxt = commentIdx >= 0 ? String(r[commentIdx] || '') : '';
-    const prevStateMatch = commentTxt.match(/Case routed from\s+(.+?)\s+by\s+/i);
-    const commentPrevState = prevStateMatch ? prevStateMatch[1].trim() : '';
     parsed.push({
       caseId,
       reportType: cleanStr(get(r, 'reportType')),
@@ -1099,7 +1095,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       assignedOwnerId,
       acceptanceStatus: cleanStr(get(r, 'acceptanceStatus')) || (assignedOwnerId ? 'Accepted' : 'Unassigned'),
       receivedAt: TODAY_STR,
-      previousStateName: commentPrevState,
+      previousStateName: '',
       sourceFile: `${fileName} [${sheetName}]`,
       rawRowObj,
       history: []
