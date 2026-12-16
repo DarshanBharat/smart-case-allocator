@@ -1814,14 +1814,17 @@ function runAssignmentEngine() {
       if (!mt) continue;
       const isMorningRun = trigger.includes('08:40') || /morning/i.test(trigger);
       const missingClosureDate = isMorningRun ? addDaysISO(TODAY_STR, -1) : TODAY_STR;
-      if (!activeWorklistIds.has(cid) && !mt.completed) {
+      if (!activeWorklistIds.has(cid)) {
+        const wasOpen = !mt.completed;
         mt.completed = true;
-        mt.autoClosedInArgus = true;
+        mt.autoClosedInArgus = mt.autoClosedInArgus || wasOpen;
         mt.stateMapping = 'Closed';
-        mt.completionStatus = 'Completed (Missing in Argus worklist)';
+        mt.completionStatus = mt.completionStatus || 'Completed (Missing in Argus worklist)';
         mt.completedAt = mt.completedAt || nowIso;
         mt.closureDate = mt.closureDate || missingClosureDate;
-        logAudit({ action: 'AUTO_COMPLETED', caseId: cid, oldOwner: mt.ownerName || mt.ownerId || '—', newOwner: 'Closed', reason: `Missing in Argus worklist (${isMorningRun ? 'Morning run → closed yesterday ' + mt.closureDate : 'Closed today ' + mt.closureDate})` });
+        if (wasOpen) {
+          logAudit({ action: 'AUTO_COMPLETED', caseId: cid, oldOwner: mt.ownerName || mt.ownerId || '—', newOwner: 'Closed', reason: `Missing in Argus worklist (${isMorningRun ? 'Morning run → closed yesterday ' + mt.closureDate : 'Closed today ' + mt.closureDate})` });
+        }
       } else if (activeWorklistIds.has(cid) && mt.autoClosedInArgus) {
         mt.completed = false;
         mt.autoClosedInArgus = false;
@@ -1858,13 +1861,17 @@ function runAssignmentEngine() {
         if (raw.kpiDueDate) existingMt.kpiDueDate = raw.kpiDueDate;
         if (raw.rawRowObj) existingMt.worklistRowObj = raw.rawRowObj;
         existingMt.stateMapping = mappedSt.stateMapping || existingMt.stateMapping || '';
-        if (mappedSt.action === 'Close' && !existingMt.completed) {
+        if (mappedSt.action === 'Close') {
+          const wasOpen = !existingMt.completed;
           existingMt.completed = true;
-          existingMt.completionStatus = `Completed (${raw.workflowState})`;
+          existingMt.stateMapping = 'Closed';
+          existingMt.completionStatus = existingMt.completionStatus || `Completed (${raw.workflowState})`;
           existingMt.completedAt = existingMt.completedAt || nowIso;
           existingMt.closureDate = existingMt.closureDate || TODAY_STR;
-          if (existingMt.ownerId) completedMap[existingMt.ownerId] = (completedMap[existingMt.ownerId] || 0) + 1;
-          logAudit({ action: 'STATE_CLOSED', caseId: raw.caseId, oldOwner: existingMt.ownerName || existingMt.ownerId || '—', newOwner: raw.workflowState, reason: `State moved to ${raw.workflowState} (Closed today ${existingMt.closureDate})` });
+          if (wasOpen) {
+            if (existingMt.ownerId) completedMap[existingMt.ownerId] = (completedMap[existingMt.ownerId] || 0) + 1;
+            logAudit({ action: 'STATE_CLOSED', caseId: raw.caseId, oldOwner: existingMt.ownerName || existingMt.ownerId || '—', newOwner: raw.workflowState, reason: `State moved to ${raw.workflowState} (Closed today ${existingMt.closureDate})` });
+          }
         }
       }
       continue;
@@ -3448,16 +3455,19 @@ function buildMasterTrackerExportRows() {
       row['KPI Due Date Derived'] = raw.kpiDueDate || mt.kpiDueDate || '';
     }
 
-    const isCompleted = !!mt.completed || (mt.completionStatus || '').toLowerCase().includes('completed') || (mt.completionStatus || '').toLowerCase().includes('closed');
-    const closureDate = mt.closureDate || (isCompleted ? (excelSerialToISO(mt.completedAt) || String(mt.completedAt || TODAY_STR).slice(0, 10)) : '');
+    const liveState = raw.workflowState || mt.currentArgusState || '';
+    const isCompleted = !!mt.completed
+      || (mt.stateMapping || '').toLowerCase() === 'closed'
+      || (mt.completionStatus || '').toLowerCase().includes('completed')
+      || (mt.completionStatus || '').toLowerCase().includes('closed')
+      || (liveState && mapArgusState(liveState).action === 'Close');
+    const closureDate = mt.closureDate || (isCompleted ? (excelSerialToISO(mt.completedAt) || (mt.completedAt ? String(mt.completedAt).slice(0, 10) : TODAY_STR)) : '');
     const kpiDue = raw.kpiDueDate || mt.kpiDueDate || '';
     let kpiMet = mt.kpiMetStatus || '';
     if (!kpiMet && kpiDue) {
       const refDate = closureDate || TODAY_STR;
       kpiMet = refDate <= kpiDue ? 'Yes' : 'No';
     }
-
-    const liveState = raw.workflowState || mt.currentArgusState || '';
     const derivedMapping = isCompleted ? 'Closed'
       : (mt.stateMapping || (liveState ? mapArgusState(liveState).stateMapping : (mt.workflow === 'QC' ? 'QC pending' : 'DE pending')));
     row['Assigned To'] = mt.ownerName || mt.ownerId || '';
