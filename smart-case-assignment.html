@@ -1045,6 +1045,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
   const prodNameIdx = hdrs.indexOf('product name');
   const dueSoonIdx = hdrs.indexOf('due soon');
   const serTypeIdx = hdrs.indexOf('seriousness type');
+  const commentIdx = hdrs.indexOf('comment text');
   const parsed = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -1061,6 +1062,9 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const fatalFlag = toBool(get(r, 'fatal')) || (serTypeIdx >= 0 && String(r[serTypeIdx] || '').toLowerCase().includes('fatal'));
     const rawRowObj = {};
     origHeaders.forEach((hName, cIdx) => { rawRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : ''; });
+    const commentTxt = commentIdx >= 0 ? String(r[commentIdx] || '') : '';
+    const prevStateMatch = commentTxt.match(/Case routed from\s+(.+?)\s+by\s+/i);
+    const commentPrevState = prevStateMatch ? prevStateMatch[1].trim() : '';
     parsed.push({
       caseId,
       reportType: cleanStr(get(r, 'reportType')),
@@ -1088,6 +1092,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       assignedOwnerId,
       acceptanceStatus: cleanStr(get(r, 'acceptanceStatus')) || (assignedOwnerId ? 'Accepted' : 'Unassigned'),
       receivedAt: TODAY_STR,
+      previousStateName: commentPrevState,
       sourceFile: `${fileName} [${sheetName}]`,
       rawRowObj,
       history: []
@@ -1214,12 +1219,47 @@ function parseShortReportingSheet(sheet, fileName) {
 
 const TRACKER_EXTRA_COLS = [
   'Assigned To',
-  'Assigned Date and Time',
+  'Assigned date & time',
   'State Mapping',
-  'Closure Date',
+  'Closure date',
   'Previous State Name',
-  'KPI Met Status'
+  'KPI Met Status (Yes/No)'
 ];
+
+const ARGUS_STATE_MAP = {
+  'data entry standard': { stateMapping: 'DE pending', action: 'Assign', workflow: 'Data Entry' },
+  'data entry bolus': { stateMapping: 'DE pending', action: 'Assign', workflow: 'Data Entry' },
+  'data entry bolus amdt': { stateMapping: 'DE pending', action: 'Assign', workflow: 'Data Entry' },
+  'case qc standard': { stateMapping: 'QC pending', action: 'Assign', workflow: 'QC' },
+  'case qc bolus': { stateMapping: 'QC pending', action: 'Assign', workflow: 'QC' },
+  'case qc bolus amdt': { stateMapping: 'QC pending', action: 'Assign', workflow: 'QC' },
+  'quality review': { stateMapping: 'QC pending', action: 'Assign', workflow: 'QC' },
+  'data entry qc': { stateMapping: 'QC pending', action: 'Assign', workflow: 'QC' },
+  'qc': { stateMapping: 'QC pending', action: 'Assign', workflow: 'QC' },
+  'quality check': { stateMapping: 'QC pending', action: 'Assign', workflow: 'QC' },
+  'translation jp': { stateMapping: 'Closed', action: 'Close', workflow: null },
+  'qa jp': { stateMapping: 'Closed', action: 'Close', workflow: null },
+  'invalid case qc': { stateMapping: 'Closed', action: 'Close', workflow: null },
+  'data entry jp': { stateMapping: 'Closed', action: 'Close', workflow: null },
+  'intake jp': { stateMapping: 'Closed', action: 'Close', workflow: null },
+  'missing in argus worklist': { stateMapping: 'Closed', action: 'Close', workflow: null },
+  'case qc reviewed standard': { stateMapping: 'QC done', action: 'No action', workflow: null },
+  'case qc reviewed bolus amdt': { stateMapping: 'QC done', action: 'No action', workflow: null },
+  'cc medical review standard': { stateMapping: 'MR pending', action: 'No action', workflow: null },
+  'cc medical review bolus amdt': { stateMapping: 'MR pending', action: 'No action', workflow: null },
+  'data entry reviewed standard': { stateMapping: 'DC pending', action: 'No action', workflow: null },
+  'indsr medical rev standard': { stateMapping: 'DC pending', action: 'No action', workflow: null },
+  'intake amers': { stateMapping: 'Intake', action: 'No action', workflow: null },
+  'intake apac': { stateMapping: 'Intake', action: 'No action', workflow: null },
+  'intake emea': { stateMapping: 'Intake', action: 'No action', workflow: null },
+  'intake global': { stateMapping: 'Intake', action: 'No action', workflow: null },
+  'invalid case': { stateMapping: 'Invalid', action: 'No action', workflow: null }
+};
+
+function mapArgusState(stateName) {
+  const key = String(stateName || '').trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' ');
+  return ARGUS_STATE_MAP[key] || { stateMapping: stateName || '', action: 'No action', workflow: null };
+}
 
 function parseMasterTrackerSheet(sheet, fileName) {
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
@@ -1241,13 +1281,13 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iCompleted = findColExactThenInc(['completed'], -1);
   const iClosure = findColExactThenInc(['closure date', 'completed at'], -1);
   const iPrevState = findColExactThenInc(['previous state name', 'previous state'], -1);
-  const iKpiMet = findColExactThenInc(['kpi met status', 'kpi met'], -1);
+  const iKpiMet = findColExactThenInc(['kpi met status (yes/no)', 'kpi met status', 'kpi met'], -1);
   const iKpiDue = findColExactThenInc(['kpi due date derived', 'kpi due date', 'kpi due'], -1);
   const iRunId = findColExactThenInc(['run id'], -1);
   const iRunTrigger = findColExactThenInc(['run time / schedule', 'run time', 'run schedule', 'schedule', 'trigger'], -1);
   const iRunAt = findColExactThenInc(['run date & time', 'run date'], -1);
   const iPrevOwner = findColExactThenInc(['previous owner', 'de owner'], -1);
-  const iTs = findColExactThenInc(['assigned date and time', 'assigned at', 'timestamp'], 4);
+  const iTs = findColExactThenInc(['assigned date & time', 'assigned date and time', 'assigned at', 'timestamp'], 4);
 
   const extraSet = new Set(TRACKER_EXTRA_COLS.map(x => x.toLowerCase()));
   const baseHeaders = origHdr.filter(h => !extraSet.has(h.toLowerCase()));
@@ -1270,7 +1310,8 @@ function parseMasterTrackerSheet(sheet, fileName) {
     const compFlagStr = iCompleted >= 0 ? cleanStr(r[iCompleted]).toLowerCase() : '';
     const closureRaw = iClosure >= 0 ? cleanStr(r[iClosure]) : '';
     const closureDate = excelSerialToISO(closureRaw) || (closureRaw ? closureRaw.slice(0, 10) : '');
-    const isCompleted = !!closureDate || compFlagStr === 'yes' || compFlagStr === 'true' || compStatusStr.toLowerCase().includes('completed') || compStatusStr.toLowerCase().includes('closed');
+    const stateMappingRaw = iWf >= 0 ? cleanStr(r[iWf]) : '';
+    const isCompleted = !!closureDate || stateMappingRaw.toLowerCase() === 'closed' || compFlagStr === 'yes' || compFlagStr === 'true' || compStatusStr.toLowerCase().includes('completed') || compStatusStr.toLowerCase().includes('closed');
     const worklistRowObj = {};
     origHdr.forEach((hName, cIdx) => {
       if (!extraSet.has(hName.toLowerCase())) worklistRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : '';
@@ -1279,6 +1320,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
       ownerId: assoc ? assoc.empId : (rawOwnerId || rawOwner),
       ownerName: assoc ? assoc.name : (rawOwner || rawOwnerId || 'Tracked Owner'),
       workflow: wfCat,
+      stateMapping: stateMappingRaw || (wfCat === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: iArgusState >= 0 ? cleanStr(r[iArgusState]) : '',
       previousStateName: iPrevState >= 0 ? cleanStr(r[iPrevState]) : '',
       assignedAt: (iTs >= 0 ? cleanStr(r[iTs]) : '') || new Date().toISOString(),
@@ -1456,11 +1498,9 @@ function evaluateStep2Filters(c, targetWorkflow) {
   checks.push({ step: '2.3', field: 'Clinical Class (Col AU)', value: cc || '(blank)', pass: ccPass, rule: `Include: ${r.clinicalClasses.join(', ')}, blank` });
   if (!ccPass && inScope) { inScope = false; firstExclusionReason = `2.3 Excluded Classification: "${cc}"`; }
 
-  const wf = (c.workflowState || '').trim().toLowerCase().replace(/_/g, ' ');
-  const wfPass = targetWorkflow === 'Data Entry'
-    ? ['data entry standard', 'data entry bolus'].includes(wf)
-    : ['case qc standard', 'case qc bolus', 'quality review', 'data entry qc', 'qc', 'quality check'].includes(wf);
-  checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry Standard / Bolus' : 'Case QC Standard / Quality Review' });
+  const mappedSt = mapArgusState(c.workflowState);
+  const wfPass = mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
+  checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
   if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
 
   const st = (c.studyId || '').trim();
@@ -1626,6 +1666,7 @@ function seedMasterTrackerFromCases() {
       accepted: c.acceptanceStatus === 'Accepted',
       acceptanceStatus: c.acceptanceStatus || 'Accepted',
       acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null,
+      stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
       previousStateName: c.previousStateName || '',
       kpiDueDate: c.kpiDueDate || '',
@@ -1741,20 +1782,23 @@ function runAssignmentEngine() {
     const activeWorklistIds = new Set(state.rawCases.map(c => c.caseId));
     for (const [cid, mt] of Object.entries(state.masterTracker || {})) {
       if (!mt) continue;
+      const isMorningRun = trigger.includes('08:40') || /morning/i.test(trigger);
+      const missingClosureDate = isMorningRun ? addDaysISO(TODAY_STR, -1) : TODAY_STR;
       if (!activeWorklistIds.has(cid) && !mt.completed) {
         mt.completed = true;
         mt.autoClosedInArgus = true;
-        mt.completionStatus = 'Completed (Closed in ARGUS)';
+        mt.stateMapping = 'Closed';
+        mt.completionStatus = 'Completed (Missing in Argus worklist)';
         mt.completedAt = mt.completedAt || nowIso;
-        mt.closureDate = mt.closureDate || TODAY_STR;
-        logAudit({ action: 'AUTO_COMPLETED', caseId: cid, oldOwner: mt.ownerName || mt.ownerId || '—', newOwner: 'Closed in ARGUS', reason: `Case removed from ARGUS Worklist (${mt.workflow || 'Active'})` });
+        mt.closureDate = mt.closureDate || missingClosureDate;
+        logAudit({ action: 'AUTO_COMPLETED', caseId: cid, oldOwner: mt.ownerName || mt.ownerId || '—', newOwner: 'Closed', reason: `Missing in Argus worklist (${isMorningRun ? 'Morning run → closed yesterday ' + mt.closureDate : 'Closed today ' + mt.closureDate})` });
       } else if (activeWorklistIds.has(cid) && mt.autoClosedInArgus) {
         mt.completed = false;
         mt.autoClosedInArgus = false;
         mt.completionStatus = '';
         mt.completedAt = null;
         mt.closureDate = '';
-        logAudit({ action: 'REOPENED_ARGUS', caseId: cid, oldOwner: 'Closed in ARGUS', newOwner: mt.ownerName || mt.ownerId || 'Active', reason: 'Case reappeared in ARGUS Worklist' });
+        logAudit({ action: 'REOPENED_ARGUS', caseId: cid, oldOwner: 'Closed', newOwner: mt.ownerName || mt.ownerId || 'Active', reason: 'Case reappeared in ARGUS Worklist' });
       }
     }
   }
@@ -1771,8 +1815,27 @@ function runAssignmentEngine() {
   for (const raw of state.rawCases) {
     const inScopeWf = getInScopeWorkflowForCase(raw);
     if (!inScopeWf) {
-      if (state.masterTracker[raw.caseId] && !state.masterTracker[raw.caseId].fromTrackerFile) {
-        delete state.masterTracker[raw.caseId];
+      const existingMt = state.masterTracker[raw.caseId];
+      if (existingMt) {
+        const mappedSt = mapArgusState(raw.workflowState);
+        // Only update/close cases that were previously tracked in DE/QC (never seed brand-new out-of-scope cases)
+        if (existingMt.currentArgusState && raw.workflowState && existingMt.currentArgusState.toLowerCase() !== raw.workflowState.toLowerCase()) {
+          existingMt.previousStateName = existingMt.currentArgusState;
+        } else if (!existingMt.previousStateName && raw.previousStateName) {
+          existingMt.previousStateName = raw.previousStateName;
+        }
+        if (raw.workflowState) existingMt.currentArgusState = raw.workflowState;
+        if (raw.kpiDueDate) existingMt.kpiDueDate = raw.kpiDueDate;
+        if (raw.rawRowObj) existingMt.worklistRowObj = raw.rawRowObj;
+        existingMt.stateMapping = mappedSt.stateMapping || existingMt.stateMapping || '';
+        if (mappedSt.action === 'Close' && !existingMt.completed) {
+          existingMt.completed = true;
+          existingMt.completionStatus = `Completed (${raw.workflowState})`;
+          existingMt.completedAt = existingMt.completedAt || nowIso;
+          existingMt.closureDate = existingMt.closureDate || TODAY_STR;
+          if (existingMt.ownerId) completedMap[existingMt.ownerId] = (completedMap[existingMt.ownerId] || 0) + 1;
+          logAudit({ action: 'STATE_CLOSED', caseId: raw.caseId, oldOwner: existingMt.ownerName || existingMt.ownerId || '—', newOwner: raw.workflowState, reason: `State moved to ${raw.workflowState} (Closed today ${existingMt.closureDate})` });
+        }
       }
       continue;
     }
@@ -1784,6 +1847,7 @@ function runAssignmentEngine() {
       ownerName: owner ? owner.name : ownerRef.split('_')[0].trim(),
       workflow: inScopeWf,
       assignedAt: nowIso, accepted: false,
+      stateMapping: mapArgusState(raw.workflowState).stateMapping || (inScopeWf === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: raw.workflowState || '',
       previousStateName: raw.previousStateName || '',
       kpiDueDate: raw.kpiDueDate || '',
@@ -1795,9 +1859,8 @@ function runAssignmentEngine() {
   for (const raw of state.rawCases) {
     const mt = state.masterTracker[raw.caseId];
     if (!mt) continue;
-    const wfLow = (raw.workflowState || '').toLowerCase();
-    const currentWf = (wfLow.includes('quality') || wfLow.includes('qc')) ? 'QC'
-      : wfLow.includes('data entry') ? 'Data Entry' : null;
+    const mappedWf = mapArgusState(raw.workflowState);
+    const currentWf = mappedWf.action === 'Assign' ? mappedWf.workflow : null;
     if (currentWf && mt.workflow && mt.workflow !== currentWf) {
       if (mt.ownerId && !mt.completed) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
       raw.previousStateName = mt.currentArgusState || mt.workflow || '';
@@ -1831,7 +1894,7 @@ function runAssignmentEngine() {
       if (raw.workflowState && mt.currentArgusState && mt.currentArgusState.toLowerCase() !== raw.workflowState.toLowerCase()) {
         mt.previousStateName = mt.currentArgusState;
       }
-      if (raw.workflowState) mt.currentArgusState = raw.workflowState;
+      if (raw.workflowState) { mt.currentArgusState = raw.workflowState; mt.stateMapping = mapArgusState(raw.workflowState).stateMapping; }
       if (raw.kpiDueDate) mt.kpiDueDate = raw.kpiDueDate;
       if (raw.rawRowObj) mt.worklistRowObj = raw.rawRowObj;
     }
@@ -2008,6 +2071,7 @@ function runAssignmentEngine() {
       accepted: false,
       acceptanceStatus: allocLabel,
       acceptedAt: null,
+      stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
       previousStateName: c.previousStateName || '',
       kpiDueDate: c.kpiDueDate || '',
@@ -3363,12 +3427,15 @@ function buildMasterTrackerExportRows() {
       kpiMet = refDate <= kpiDue ? 'Yes' : 'No';
     }
 
+    const liveState = raw.workflowState || mt.currentArgusState || '';
+    const derivedMapping = isCompleted ? 'Closed'
+      : (mt.stateMapping || (liveState ? mapArgusState(liveState).stateMapping : (mt.workflow === 'QC' ? 'QC pending' : 'DE pending')));
     row['Assigned To'] = mt.ownerName || mt.ownerId || '';
-    row['Assigned Date and Time'] = fmtRunDateTime(mt.assignedAt || mt.runAt || state.runTimestamp);
-    row['State Mapping'] = mt.workflow || ev.workflowCategory || 'Data Entry';
-    row['Closure Date'] = closureDate;
+    row['Assigned date & time'] = fmtRunDateTime(mt.assignedAt || mt.runAt || state.runTimestamp);
+    row['State Mapping'] = derivedMapping;
+    row['Closure date'] = closureDate;
     row['Previous State Name'] = mt.previousStateName || raw.previousStateName || '';
-    row['KPI Met Status'] = kpiMet;
+    row['KPI Met Status (Yes/No)'] = kpiMet;
     return row;
   });
 }
