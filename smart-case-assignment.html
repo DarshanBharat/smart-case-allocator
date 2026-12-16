@@ -817,7 +817,7 @@ async function restoreSession() {
     if (p.targets) state.targets = p.targets;
     if (p.rules) state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
     state.associates = p.associates || [];
-    state.rawCases = p.rawCases || [];
+    state.rawCases = (p.rawCases || []).map(c => ({ ...c, previousStateName: '' }));
     state.dedicatedRules = p.dedicatedRules || [];
     state.masterTracker = p.masterTracker || {};
     state.auditLog = p.auditLog || [];
@@ -1297,6 +1297,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   if (!state.worklistHeaders.length && baseHeaders.length >= 10) state.worklistHeaders = baseHeaders;
 
   state.masterTracker = {};
+  (state.rawCases || []).forEach(c => { c.previousStateName = ''; });
   let count = 0;
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -1693,7 +1694,7 @@ function seedMasterTrackerFromCases() {
       acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null,
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
-      previousStateName: c.previousStateName || '',
+      previousStateName: '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -1850,8 +1851,6 @@ function runAssignmentEngine() {
         // Only update/close cases that were previously tracked in DE/QC (never seed brand-new out-of-scope cases)
         if (existingMt.currentArgusState && raw.workflowState && existingMt.currentArgusState.toLowerCase() !== raw.workflowState.toLowerCase()) {
           existingMt.previousStateName = existingMt.currentArgusState;
-        } else if (!existingMt.previousStateName && raw.previousStateName) {
-          existingMt.previousStateName = raw.previousStateName;
         }
         if (raw.workflowState) existingMt.currentArgusState = raw.workflowState;
         if (raw.kpiDueDate) existingMt.kpiDueDate = raw.kpiDueDate;
@@ -1882,13 +1881,14 @@ function runAssignmentEngine() {
       assignedAt: nowIso, accepted: false,
       stateMapping: mapArgusState(raw.workflowState).stateMapping || (inScopeWf === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: raw.workflowState || '',
-      previousStateName: raw.previousStateName || '',
+      previousStateName: '',
       kpiDueDate: raw.kpiDueDate || '',
       worklistRowObj: raw.rawRowObj || null,
       acceptanceStatus: raw.acceptanceStatus || 'Assigned in ARGUS',
       acceptedAt: null, fromArgusOwner: true
     };
   }
+  const advancedPrevState = {};
   for (const raw of state.rawCases) {
     const mt = state.masterTracker[raw.caseId];
     if (!mt) continue;
@@ -1896,7 +1896,7 @@ function runAssignmentEngine() {
     const currentWf = mappedWf.action === 'Assign' ? mappedWf.workflow : null;
     if (currentWf && mt.workflow && mt.workflow !== currentWf) {
       if (mt.ownerId && !mt.completed) completedMap[mt.ownerId] = (completedMap[mt.ownerId] || 0) + 1;
-      raw.previousStateName = mt.currentArgusState || mt.workflow || '';
+      advancedPrevState[raw.caseId] = mt.currentArgusState || mt.workflow || '';
       if (mt.workflow === 'Data Entry') {
         raw.previousDeOwnerId = mt.ownerId || '';
         raw.previousDeOwnerName = mt.ownerName || '';
@@ -2106,7 +2106,7 @@ function runAssignmentEngine() {
       acceptedAt: null,
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
-      previousStateName: c.previousStateName || '',
+      previousStateName: advancedPrevState[c.caseId] || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -3470,7 +3470,7 @@ function buildMasterTrackerExportRows() {
     row['Assigned date & time'] = fmtRunDateTime(mt.assignedAt || mt.runAt || state.runTimestamp);
     row['State Mapping'] = derivedMapping;
     row['Closure date'] = closureDate;
-    row['Previous State Name'] = mt.previousStateName || raw.previousStateName || '';
+    row['Previous State Name'] = mt.previousStateName || '';
     row['KPI Met Status (Yes/No)'] = kpiMet;
     return row;
   });
