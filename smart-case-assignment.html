@@ -3489,11 +3489,9 @@ function buildMasterTrackerExportRows() {
       || (liveState && mapArgusState(liveState).action === 'Close');
     const closureDate = mt.closureDate || (isCompleted ? (excelSerialToISO(mt.completedAt) || (mt.completedAt ? String(mt.completedAt).slice(0, 10) : TODAY_STR)) : '');
     const kpiDue = raw.kpiDueDate || mt.kpiDueDate || '';
-    let kpiMet = mt.kpiMetStatus || '';
-    if (!kpiMet && kpiDue) {
-      const refDate = closureDate || TODAY_STR;
-      kpiMet = refDate <= kpiDue ? 'Yes' : 'No';
-    }
+    const kpiMet = (closureDate && kpiDue)
+      ? (closureDate <= kpiDue ? 'Yes' : 'No')
+      : (closureDate ? (mt.kpiMetStatus || '') : '');
     const derivedMapping = isCompleted ? 'Closed'
       : (mt.stateMapping || (liveState ? mapArgusState(liveState).stateMapping : (mt.workflow === 'QC' ? 'QC pending' : 'DE pending')));
     row['Assigned To'] = mt.ownerName || mt.ownerId || '';
