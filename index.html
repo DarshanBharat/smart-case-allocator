@@ -551,7 +551,18 @@ const DEFAULT_RULES = {
   exclProducts: ['ViiV'],
   clinicalClasses: ['Rx_CT Veeva', 'Vx_CT', 'Rx_CT Paper', 'Rx_CT RAVE', 'Rx_CT Inform', 'In-form paper', 'RXCT', 'VXCT'],
   exclStudies: ['PSP', 'Market Research', 'REMS', 'FACILITATED COLLECT', 'non-GSK'],
-  pmsStudyIncludes: [],
+  pmsStudyIncludes: [
+    '220718_Global MAP',
+    'DIETNP',
+    'HGS1006-C1115',
+    'HS0010',
+    'PMS-Belimumab 205646 Brazil',
+    'PMS-Belimumab HGS1006-C1074 Brazil',
+    'PMS-Belimumab HGS1006-C1112 Brazil',
+    'PMS-Belimumab HGS1006-C1113 Brazil',
+    'PMS-Belimumab HGS1006-C1115 Brazil',
+    'PMS-Belimumab HGS1006-C1121 Brazil'
+  ],
   allowE2BRefs: ['Hansoh']
 };
 
@@ -824,7 +835,9 @@ async function restoreSession() {
     if (p.targets) state.targets = p.targets;
     if (p.rules) {
       state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
-      if (!Array.isArray(state.rules.pmsStudyIncludes)) state.rules.pmsStudyIncludes = [];
+      if (!Array.isArray(state.rules.pmsStudyIncludes) || !state.rules.pmsStudyIncludes.length) {
+        state.rules.pmsStudyIncludes = [...DEFAULT_RULES.pmsStudyIncludes];
+      }
       if (p.rules.pmsStudyIncludes === undefined && Array.isArray(state.rules.reportTypes) && !state.rules.reportTypes.some(x => /^pms$/i.test(String(x || '').trim()))) {
         state.rules.reportTypes.push('PMS');
       }
