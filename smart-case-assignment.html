@@ -1919,6 +1919,7 @@ function runAssignmentEngine() {
       const nonWfPass = deRes.checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
       if (nonWfPass) {
         const mapped = mapArgusState(raw.workflowState);
+        if (mapped.stateMapping !== 'Intake' && mapped.stateMapping !== 'Invalid') {
         const pRes = evaluatePriority(raw);
         const mtOther = state.masterTracker[raw.caseId];
         otherStateList.push({
@@ -1940,6 +1941,7 @@ function runAssignmentEngine() {
           workloadBefore: null, workloadAfter: null, utilBefore: null, utilAfter: null,
           eligibilityMatrix: [], history: raw.history || []
         });
+        }
       }
       excluded.push({ ...raw, filterChecks: deRes.checks, exclusionReason: deRes.firstExclusionReason });
       continue;
@@ -3503,14 +3505,15 @@ function buildMasterTrackerExportRows() {
     return row;
   });
 
-  // Also include in-scope "No action" states (QC done, MR pending, DC pending, Intake, Invalid) from the
+  // Also include in-scope "No action" states (QC done, MR pending, DC pending) from the
   // current worklist that are not already in masterTracker, leaving the 6 trailing tracker columns blank.
+  // Intake and Invalid cases are excluded from both the UI and the Master Tracker.
   const trackedIds = new Set(entries.map(([cid]) => cid));
   const extraRows = [];
   for (const raw of state.rawCases) {
     if (!raw || !raw.caseId || trackedIds.has(raw.caseId)) continue;
     const mapped = mapArgusState(raw.workflowState);
-    if (mapped.action !== 'No action') continue;
+    if (mapped.action !== 'No action' || mapped.stateMapping === 'Intake' || mapped.stateMapping === 'Invalid') continue;
     const nonWfPass = evaluateStep2Filters(raw, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
     if (!nonWfPass) continue;
     trackedIds.add(raw.caseId);
@@ -4296,6 +4299,7 @@ function renderWorkbench(el) {
   const assignableRows = rows.filter(c => !c.isReadOnlyState);
   const bulkTargetRows = state.selectedWorkbenchIds.size ? assignableRows.filter(c => state.selectedWorkbenchIds.has(c.caseId)) : assignableRows;
   const allWbCases = [...state.evaluatedCases, ...(state.otherStateCases || [])];
+  if (f.stateMapping === 'Intake' || f.stateMapping === 'Invalid') f.stateMapping = 'ALL';
   const smSel = f.stateMapping || (wfSel === 'Data Entry' ? 'DE pending' : wfSel === 'QC' ? 'QC pending' : 'ALL');
   const stateCategories = [
     { key: 'ALL', label: 'All', dot: '', active: 'bg-white text-slate-900 shadow-sm', idle: 'text-slate-600 hover:text-slate-900', tip: 'Show all state mapping categories in the workbench' },
@@ -4304,8 +4308,6 @@ function renderWorkbench(el) {
     { key: 'QC done', label: 'QC done', dot: 'bg-emerald-600', active: 'bg-white text-emerald-700 shadow-sm', idle: 'text-slate-600 hover:text-emerald-700', tip: 'Show only QC done (not allocated) cases' },
     { key: 'MR pending', label: 'MR pending', dot: 'bg-amber-500', active: 'bg-white text-amber-800 shadow-sm', idle: 'text-slate-600 hover:text-amber-800', tip: 'Show only MR pending (not allocated) cases' },
     { key: 'DC pending', label: 'DC pending', dot: 'bg-cyan-600', active: 'bg-white text-cyan-800 shadow-sm', idle: 'text-slate-600 hover:text-cyan-800', tip: 'Show only DC pending (not allocated) cases' },
-    { key: 'Intake', label: 'Intake', dot: 'bg-slate-500', active: 'bg-white text-slate-800 shadow-sm', idle: 'text-slate-600 hover:text-slate-800', tip: 'Show only Intake (not allocated) cases' },
-    { key: 'Invalid', label: 'Invalid', dot: 'bg-rose-500', active: 'bg-white text-rose-700 shadow-sm', idle: 'text-slate-600 hover:text-rose-700', tip: 'Show only Invalid (not allocated) cases' },
     { key: 'Closed', label: 'Closed', dot: 'bg-slate-400', active: 'bg-white text-slate-700 shadow-sm', idle: 'text-slate-600 hover:text-slate-700', tip: 'Show only Closed (not allocated) cases' }
   ];
   const reassignCount = bulkTargetRows.length;
