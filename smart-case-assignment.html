@@ -534,7 +534,10 @@
 
 const RULE_VERSION = 'v2.5-CT';
 const STORAGE_KEY = 'sca_ct_pv_session_v25';
-const TODAY_STR = new Date().toISOString().slice(0, 10);
+function getTodayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 const DEFAULT_RULES = {
   weightedMode: false, // Simple 1.0 per case by default
@@ -571,7 +574,7 @@ const WORKLIST_FIELDS = [
   { key: 'acceptanceStatus', label: 'Acceptance Status', synonyms: ['acceptance status'], wideIdx: -1 }
 ];
 
-function daysDiff(targetDateStr, baseDateStr = TODAY_STR) {
+function daysDiff(targetDateStr, baseDateStr = getTodayStr()) {
   if (!targetDateStr) return null;
   const t = new Date(targetDateStr + 'T00:00:00');
   const b = new Date(baseDateStr + 'T00:00:00');
@@ -1072,12 +1075,10 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const viivFlag = (viivColIdx >= 0 && toBool(r[viivColIdx])) || prodGroup.toLowerCase().includes('viiv');
     const regDueDate = excelSerialToISO(get(r, 'regDueDate')) || (dueSoonIdx >= 0 ? excelSerialToISO(r[dueSoonIdx]) : '');
     const fatalFlag = toBool(get(r, 'fatal')) || (serTypeIdx >= 0 && String(r[serTypeIdx] || '').toLowerCase().includes('fatal'));
-    const rawRowObj = {};
-    origHeaders.forEach((hName, cIdx) => { rawRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : ''; });
     const wfStateVal = cleanStr(get(r, 'workflowState')) || 'Data Entry Standard';
     const commentTxt = commentIdx >= 0 ? String(r[commentIdx] || '') : '';
     const commentPrevState = extractPrevStateFromComment(commentTxt, wfStateVal);
-    parsed.push({
+    const caseObj = {
       caseId,
       reportType: cleanStr(get(r, 'reportType')),
       product: prodName && prodGroup && prodName !== prodGroup ? `${prodName} (${prodGroup})` : (prodName || prodGroup),
@@ -1103,12 +1104,24 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       tag: cleanStr(get(r, 'tag')),
       assignedOwnerId,
       acceptanceStatus: cleanStr(get(r, 'acceptanceStatus')) || (assignedOwnerId ? 'Accepted' : 'Unassigned'),
-      receivedAt: TODAY_STR,
+      receivedAt: getTodayStr(),
       previousStateName: commentPrevState,
       sourceFile: `${fileName} [${sheetName}]`,
-      rawRowObj,
+      rawRowObj: null,
       history: []
-    });
+    };
+    // Only keep full 52-column rawRowObj for team-scope / tracked cases (not excluded Spontaneous/ViiV/Intake/Invalid rows)
+    const mappedCheck = mapArgusState(wfStateVal);
+    const keepRaw = !!state.masterTracker[caseId] || (
+      mappedCheck.stateMapping !== 'Intake' && mappedCheck.stateMapping !== 'Invalid' &&
+      evaluateStep2Filters(caseObj, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass)
+    );
+    if (keepRaw) {
+      const rawRowObj = {};
+      origHeaders.forEach((hName, cIdx) => { rawRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : ''; });
+      caseObj.rawRowObj = rawRowObj;
+    }
+    parsed.push(caseObj);
   }
   if (parsed.length) {
     state.rawCases = parsed;
@@ -1818,7 +1831,7 @@ function runAssignmentEngine() {
     for (const [cid, mt] of Object.entries(state.masterTracker || {})) {
       if (!mt) continue;
       const isMorningRun = trigger.includes('08:40') || /morning/i.test(trigger);
-      const missingClosureDate = isMorningRun ? addDaysISO(TODAY_STR, -1) : TODAY_STR;
+      const missingClosureDate = isMorningRun ? addDaysISO(getTodayStr(), -1) : getTodayStr();
       if (!activeWorklistIds.has(cid)) {
         const wasOpen = !mt.completed;
         mt.completed = true;
@@ -1870,7 +1883,7 @@ function runAssignmentEngine() {
           existingMt.stateMapping = 'Closed';
           existingMt.completionStatus = existingMt.completionStatus || `Completed (${raw.workflowState})`;
           existingMt.completedAt = existingMt.completedAt || nowIso;
-          existingMt.closureDate = existingMt.closureDate || TODAY_STR;
+          existingMt.closureDate = existingMt.closureDate || getTodayStr();
           if (wasOpen) {
             if (existingMt.ownerId) completedMap[existingMt.ownerId] = (completedMap[existingMt.ownerId] || 0) + 1;
             logAudit({ action: 'STATE_CLOSED', caseId: raw.caseId, oldOwner: existingMt.ownerName || existingMt.ownerId || '—', newOwner: raw.workflowState, reason: `State moved to ${raw.workflowState} (Closed today ${existingMt.closureDate})` });
@@ -2317,7 +2330,7 @@ function openAssocDrawer(empId) {
   const cap = getProratedCapacity(a);
   const load = loadMap[a.empId] || 0;
   const util = cap > 0 ? Math.round((load / cap) * 100) : 0;
-  const assigned = state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === a.empId).map(c => {
+  const assigned = state.rawCases.filter(c => { const mt = state.masterTracker[c.caseId]; return mt && mt.ownerId === a.empId && !mt.completed && !!getInScopeWorkflowForCase(c); }).map(c => {
     const mt = state.masterTracker[c.caseId];
     const ev = state.evaluatedCases.find(x => x.caseId === c.caseId) || evaluatePriority(c);
     return { ...c, ...ev, mtWorkflow: mt?.workflow || 'Data Entry', mtStatus: mt?.acceptanceStatus || 'Assigned' };
@@ -2404,7 +2417,7 @@ function getAssocEmail(a, domainPref = 'tcs') {
 }
 
 function getAssignedCasesForAssoc(empId) {
-  return state.rawCases.filter(c => state.masterTracker[c.caseId]?.ownerId === empId).map(c => {
+  return state.rawCases.filter(c => { const mt = state.masterTracker[c.caseId]; return mt && mt.ownerId === empId && !mt.completed && !!getInScopeWorkflowForCase(c); }).map(c => {
     const mt = state.masterTracker[c.caseId];
     const ev = state.evaluatedCases.find(x => x.caseId === c.caseId) || evaluatePriority(c);
     return { ...c, ...ev, mtWorkflow: mt?.workflow || 'Data Entry', mtStatus: mt?.acceptanceStatus || 'Assigned' };
@@ -2416,7 +2429,7 @@ function buildAssociateEmailBody(a, cases, triggerLabel) {
   const lines = [
     `Hi ${firstName},`,
     ``,
-    `Please find attached your case allocation for ${TODAY_STR} (${triggerLabel || 'Daily Allocation'}).`,
+    `Please find attached your case allocation for ${getTodayStr()} (${triggerLabel || 'Daily Allocation'}).`,
     ``,
     ...cases.map((c, idx) => `${idx + 1}. ${c.caseId} — ${c.priority} (${c.mtWorkflow === 'QC' ? 'QC' : 'DE'}, ${c.dueRiskLabel || 'On Track'})`),
     ``,
@@ -2505,7 +2518,7 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
   const leadSlug = (!singleEmpId && lead && lead !== 'ALL')
     ? '_' + lead.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24)
     : '';
-  const fname = `Case_Allocation${leadSlug}_${TODAY_STR}_${hhmm}.xlsx`;
+  const fname = `Case_Allocation${leadSlug}_${getTodayStr()}_${hhmm}.xlsx`;
   const base64 = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
   return { wb, fname, base64, rows: allRows, summaryRows, personSheets };
 }
@@ -2550,7 +2563,7 @@ function downloadAllLeadsSummaryExcel() {
   }
   const now = new Date();
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
-  const fname = `Team_Lead_Allocation_${TODAY_STR}_${hhmm}.xlsx`;
+  const fname = `Team_Lead_Allocation_${getTodayStr()}_${hhmm}.xlsx`;
   XLSX.writeFile(wb, fname);
   showToast(`Downloaded ${fname} (${leads.length} Team Lead sheets)`, 'emerald');
 }
@@ -2572,14 +2585,14 @@ function openSingleLeadOutlook(leadName) {
   const body = [
     `Hi ${firstName},`,
     ``,
-    `Please find attached the case allocation Excel sheet (${fname}) for your team for ${TODAY_STR} (${trigger}).`,
+    `Please find attached the case allocation Excel sheet (${fname}) for your team for ${getTodayStr()} (${trigger}).`,
     ``,
     `Kindly review and share/cascade with your associates so P1 (Red) and P2 (Amber) cases are prioritized in ARGUS.`,
     ``,
     `Best regards,`,
     `Clinical Trial PV Team`
   ].join('\n');
-  triggerMailtoUrl(leadEmail, '', `Case Allocation — ${TODAY_STR} (${trigger})`, body);
+  triggerMailtoUrl(leadEmail, '', `Case Allocation — ${getTodayStr()} (${trigger})`, body);
 }
 
 function downloadAllocationExcelOnly() {
@@ -2599,7 +2612,7 @@ function openSingleAssociateOutlook(empId) {
   const cases = getAssignedCasesForAssoc(empId);
   const trigger = document.getElementById('ctrlRunTrigger')?.value || 'Daily Allocation';
   const email = getAssocEmail(a, document.getElementById('emailDomainSelect')?.value || 'tcs');
-  const subject = `Case Allocation — ${TODAY_STR} (${trigger})`;
+  const subject = `Case Allocation — ${getTodayStr()} (${trigger})`;
   const body = buildAssociateEmailBody(a, cases, trigger);
   const { wb, fname } = buildAllocationExcelForEmail('ALL', empId);
   XLSX.writeFile(wb, fname);
@@ -2704,7 +2717,7 @@ function refreshEmailTemplate() {
   const emails = lead === 'ALL' && leadEmails.length ? leadEmails : assocEmails;
 
   document.getElementById('emailTo').value = emails.join('; ');
-  document.getElementById('emailSubject').value = `Case Allocation — ${TODAY_STR} (${trigger})`;
+  document.getElementById('emailSubject').value = `Case Allocation — ${getTodayStr()} (${trigger})`;
 
   const chipsEl = document.getElementById('emailAssocChips');
   const missingEmailsWarn = (!assocEmails.length && podAssocs.length)
@@ -2739,7 +2752,7 @@ function refreshEmailTemplate() {
   document.getElementById('emailBody').value = [
     `Hi Team,`,
     ``,
-    `Please find attached the case allocation Excel sheet for ${TODAY_STR} (${trigger}).`,
+    `Please find attached the case allocation Excel sheet for ${getTodayStr()} (${trigger}).`,
     ``,
     `Kindly review your assigned cases in the attached file and accept them in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.`,
     `Please reach out if you have any questions or concerns.`,
@@ -2825,7 +2838,7 @@ function downloadOutlookEmlWithExcel() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Case_Allocation_${TODAY_STR}.eml`;
+  a.download = `Case_Allocation_${getTodayStr()}.eml`;
   a.click();
   URL.revokeObjectURL(url);
   showToast(`Downloaded Outlook draft (.eml) with ${fname} attached`, 'emerald');
@@ -2980,7 +2993,7 @@ function exportSettingsConfig() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `SmartCaseAllocation_Settings_${TODAY_STR}.json`;
+  a.download = `SmartCaseAllocation_Settings_${getTodayStr()}.json`;
   a.click();
   URL.revokeObjectURL(url);
   showToast(`Exported settings & ${payload.dedicatedRules.length} dedicated rule(s)`, 'emerald');
@@ -3151,7 +3164,25 @@ function confirmOverride() {
   if (!c || !newAssoc) return;
   const caseWf = c.workflowCategory || state.masterTracker[caseId]?.workflow || 'Data Entry';
   const oldOwner = c.recommendedOwnerName || c.currentOwnerName || 'Unassigned', ts = new Date().toISOString();
-  state.masterTracker[caseId] = { ownerId: newAssoc.empId, ownerName: newAssoc.name, workflow: caseWf, assignedAt: ts, accepted: false, acceptanceStatus: 'Assigned (Override)', acceptedAt: null };
+  const prevMt = state.masterTracker[caseId] || {};
+  const clearPlannedQc = caseWf === 'Data Entry' && (prevMt.plannedQcOwnerId === newAssoc.empId || !needsQcReservation(c, newAssoc));
+  state.masterTracker[caseId] = {
+    ...prevMt,
+    ownerId: newAssoc.empId,
+    ownerName: newAssoc.name,
+    workflow: caseWf,
+    stateMapping: prevMt.stateMapping || (caseWf === 'QC' ? 'QC pending' : 'DE pending'),
+    currentArgusState: prevMt.currentArgusState || c.workflowState || '',
+    previousStateName: prevMt.previousStateName || c.previousStateName || c.workflowState || '',
+    kpiDueDate: prevMt.kpiDueDate || c.kpiDueDate || '',
+    worklistRowObj: prevMt.worklistRowObj || c.rawRowObj || null,
+    plannedQcOwnerId: clearPlannedQc ? '' : (prevMt.plannedQcOwnerId || ''),
+    plannedQcOwnerName: clearPlannedQc ? '' : (prevMt.plannedQcOwnerName || ''),
+    assignedAt: ts,
+    accepted: false,
+    acceptanceStatus: 'Assigned (Override)',
+    acceptedAt: null
+  };
   const raw = state.rawCases.find(x => x.caseId === caseId);
   if (raw) { raw.assignedOwnerId = newAssoc.empId; raw.acceptanceStatus = 'Assigned (Override)'; raw.history = raw.history || []; raw.history.push({ ts, event: 'Manual Override', owner: newAssoc.name, by: getActiveTeamLead(), note: `${reasonCode}${notes?' — '+notes:''}` }); }
   logAudit({ action: 'OVERRIDDEN', caseId, recommended: c.recommendedOwnerName || 'None', oldOwner, newOwner: newAssoc.name, reason: `${reasonCode}${notes?' | '+notes:''}`, assignedAt: ts });
@@ -3262,6 +3293,8 @@ function executeWorkbenchBulkReassign() {
       accepted: false,
       acceptanceStatus: targetAssocId !== 'AUTO' ? 'Assigned (Bulk Reassign)' : 'Reassigned',
       acceptedAt: null,
+      plannedQcOwnerId: (caseWf === 'Data Entry' && (prevMt?.plannedQcOwnerId === newAssoc.empId || !needsQcReservation(ev, newAssoc))) ? '' : (prevMt?.plannedQcOwnerId || ''),
+      plannedQcOwnerName: (caseWf === 'Data Entry' && (prevMt?.plannedQcOwnerId === newAssoc.empId || !needsQcReservation(ev, newAssoc))) ? '' : (prevMt?.plannedQcOwnerName || ''),
       previousDeOwnerId: prevMt?.previousDeOwnerId || ev.previousDeOwnerId || '',
       previousDeOwnerName: prevMt?.previousDeOwnerName || ev.previousDeOwnerName || ''
     };
@@ -3322,7 +3355,7 @@ function downloadBlankWorklistTemplate() {
 
 function downloadDemoWorklist() {
   const offsetDate = (days) => {
-    const d = new Date(TODAY_STR + 'T00:00:00');
+    const d = new Date(getTodayStr() + 'T00:00:00');
     d.setDate(d.getDate() + days);
     return d.toISOString().slice(0, 10);
   };
@@ -3462,6 +3495,15 @@ function buildMasterTrackerExportRows() {
     'First Suspect Product', 'State Name', 'Is Serious', 'Is Fatal', 'Is SUSAR',
     'Assigned User Name', 'Case Type Classification', 'Regulatory Due Date Derived', 'KPI Due Date Derived'
   ];
+  const isDateHeader = h => /(date|due soon)$/i.test(String(h || '').trim()) || (/date/i.test(String(h || '')) && !/(category|on day|days|count|flag)/i.test(String(h || '')));
+  const formatWorklistCell = (h, val) => {
+    if (val === undefined || val === null || val === '') return '';
+    if (isDateHeader(h)) {
+      const iso = excelSerialToISO(val);
+      if (iso) return iso;
+    }
+    return val;
+  };
   const baseHeaders = (state.worklistHeaders && state.worklistHeaders.length)
     ? state.worklistHeaders.filter(h => !TRACKER_EXTRA_COLS.some(e => e.toLowerCase() === h.toLowerCase()))
     : fallbackHeaders;
@@ -3472,7 +3514,7 @@ function buildMasterTrackerExportRows() {
     const srcObj = raw.rawRowObj || mt.worklistRowObj || null;
     const row = {};
     if (srcObj) {
-      baseHeaders.forEach(h => { row[h] = srcObj[h] !== undefined ? srcObj[h] : ''; });
+      baseHeaders.forEach(h => { row[h] = formatWorklistCell(h, srcObj[h]); });
       if (!row[baseHeaders[0]]) row[baseHeaders[0]] = cid;
     } else {
       row['Case Number'] = cid;
@@ -3497,7 +3539,7 @@ function buildMasterTrackerExportRows() {
       || (mt.completionStatus || '').toLowerCase().includes('completed')
       || (mt.completionStatus || '').toLowerCase().includes('closed')
       || (liveState && mapArgusState(liveState).action === 'Close');
-    const closureDate = mt.closureDate || (isCompleted ? (excelSerialToISO(mt.completedAt) || (mt.completedAt ? String(mt.completedAt).slice(0, 10) : TODAY_STR)) : '');
+    const closureDate = mt.closureDate || (isCompleted ? (excelSerialToISO(mt.completedAt) || (mt.completedAt ? String(mt.completedAt).slice(0, 10) : getTodayStr())) : '');
     const kpiDue = raw.kpiDueDate || mt.kpiDueDate || '';
     const kpiMet = (closureDate && kpiDue)
       ? (closureDate <= kpiDue ? 'Yes' : 'No')
@@ -3527,7 +3569,7 @@ function buildMasterTrackerExportRows() {
     trackedIds.add(raw.caseId);
     const row = {};
     if (raw.rawRowObj) {
-      baseHeaders.forEach(h => { row[h] = raw.rawRowObj[h] !== undefined ? raw.rawRowObj[h] : ''; });
+      baseHeaders.forEach(h => { row[h] = formatWorklistCell(h, raw.rawRowObj[h]); });
       if (!row[baseHeaders[0]]) row[baseHeaders[0]] = raw.caseId;
     } else {
       row['Case Number'] = raw.caseId;
@@ -3563,7 +3605,7 @@ function exportMasterTrackerWorkbook() {
   const hhmm = `${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Master_Tracker');
-  const fname = `Master_Tracker_${TODAY_STR}_${hhmm}.xlsx`;
+  const fname = `Master_Tracker_${getTodayStr()}_${hhmm}.xlsx`;
   XLSX.writeFile(wb, fname);
   showToast(`Downloaded ${fname} (${rows.length} cases)`, 'emerald');
 }
@@ -3602,7 +3644,7 @@ function exportFullWorkbook() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sumRows.length ? sumRows : [{ Info: 'No associates loaded' }]), 'Associate_Summary');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.auditLog.length ? state.auditLog : [{ Info: 'No audit records' }]), 'Audit_Log');
 
-  XLSX.writeFile(wb, `SmartCaseAllocation_Operational_${TODAY_STR}.xlsx`);
+  XLSX.writeFile(wb, `SmartCaseAllocation_Operational_${getTodayStr()}.xlsx`);
   showToast('Exported 5-sheet operational workbook (.xlsx)', 'emerald');
 }
 
@@ -3617,15 +3659,15 @@ function logAudit(entry) {
   });
 }
 
-function exportAuditExcel() { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.auditLog), 'Audit_Log'); XLSX.writeFile(wb, `Audit_Export_${TODAY_STR}.xlsx`); }
-function exportAuditCSV() { triggerDownload(XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(state.auditLog)), `Audit_Export_${TODAY_STR}.csv`, 'text/csv;charset=utf-8;'); }
-function exportAuditJSON() { triggerDownload(JSON.stringify(state.auditLog, null, 2), `Audit_Export_${TODAY_STR}.json`, 'application/json'); }
+function exportAuditExcel() { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(state.auditLog), 'Audit_Log'); XLSX.writeFile(wb, `Audit_Export_${getTodayStr()}.xlsx`); }
+function exportAuditCSV() { triggerDownload(XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(state.auditLog)), `Audit_Export_${getTodayStr()}.csv`, 'text/csv;charset=utf-8;'); }
+function exportAuditJSON() { triggerDownload(JSON.stringify(state.auditLog, null, 2), `Audit_Export_${getTodayStr()}.json`, 'application/json'); }
 function exportPrioritizationExcel() {
   const rows = state.evaluatedCases.map(c => ({ Priority: c.priority, Rank: c.tieBreakRank, 'Case ID': c.caseId, 'Study ID': c.studyId, Product: c.product, Workflow: c.workflowState, 'Reg Due': c.regDueDate, 'KPI Due': c.kpiDueDate, 'Due Risk': c.dueRiskLabel, Triggers: c.triggers.join('; '), 'Load (cases)': c.weight, Owner: c.currentOwnerName || c.recommendedOwnerName || 'HELD', 'Planned QC': c.plannedQcOwnerName || '', Status: c.recommendationStatus }));
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Prioritization_Sheet'); XLSX.writeFile(wb, `Prioritization_Sheet_${TODAY_STR}.xlsx`);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Prioritization_Sheet'); XLSX.writeFile(wb, `Prioritization_Sheet_${getTodayStr()}.xlsx`);
 }
 function copyPrioritizationText() {
-  const lines = [`PRIORITIZATION SHEET (${TODAY_STR} | ${state.runId || 'Draft'} | ${state.targetWorkflow})`, ...state.evaluatedCases.map(c => `[${c.priority} #${c.tieBreakRank}] ${c.caseId} | ${c.studyId || 'NO-STUDY'} | ${c.product} | ${c.dueRiskLabel} | ${c.currentOwnerName || c.recommendedOwnerName || 'HELD'}`)];
+  const lines = [`PRIORITIZATION SHEET (${getTodayStr()} | ${state.runId || 'Draft'} | ${state.targetWorkflow})`, ...state.evaluatedCases.map(c => `[${c.priority} #${c.tieBreakRank}] ${c.caseId} | ${c.studyId || 'NO-STUDY'} | ${c.product} | ${c.dueRiskLabel} | ${c.currentOwnerName || c.recommendedOwnerName || 'HELD'}`)];
   navigator.clipboard.writeText(lines.join('\n')).then(() => showToast('Copied to clipboard', 'emerald'));
 }
 function triggerDownload(content, filename, mime) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type: mime })); a.download = filename; a.click(); URL.revokeObjectURL(a.href); }
