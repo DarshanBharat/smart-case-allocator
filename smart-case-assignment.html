@@ -542,7 +542,7 @@ function getTodayStr() {
 const DEFAULT_RULES = {
   weightedMode: false, // Simple 1.0 per case by default
   weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
-  reportTypes: ['Clinical Trial', 'Clinical Trial EDC', 'PMS'],
+  reportTypes: ['Clinical Trial', 'Clinical Trial EDC'],
   exclProducts: ['ViiV'],
   clinicalClasses: ['Rx_CT Veeva', 'Vx_CT', 'Rx_CT Paper', 'Rx_CT RAVE', 'Rx_CT Inform', 'In-form paper', 'RXCT', 'VXCT'],
   exclStudies: ['PSP', 'Market Research', 'REMS', 'FACILITATED COLLECT', 'non-GSK'],
@@ -816,7 +816,13 @@ async function restoreSession() {
     state.allocationMode = p.allocationMode || 'equal';
     if (p.activeView) state.activeView = p.activeView;
     if (p.targets) state.targets = p.targets;
-    if (p.rules) state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
+    if (p.rules) {
+      state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
+      if (Array.isArray(state.rules.reportTypes)) {
+        state.rules.reportTypes = state.rules.reportTypes.filter(x => !/^pms$/i.test(String(x || '').trim()));
+        if (!state.rules.reportTypes.length) state.rules.reportTypes = [...DEFAULT_RULES.reportTypes];
+      }
+    }
     state.associates = p.associates || [];
     state.rawCases = p.rawCases || [];
     state.dedicatedRules = p.dedicatedRules || [];
@@ -2224,6 +2230,56 @@ function runAssignmentEngine() {
     }
   }
 
+  // Include previously tracked Clinical Trial cases missing from today's worklist (Closed) so UI count matches Master Tracker 1-to-1
+  const uiSeenIds = new Set([...inScopeList.map(c => c.caseId), ...otherStateList.map(c => c.caseId)]);
+  for (const [cid, mt] of Object.entries(state.masterTracker || {})) {
+    if (!cid || uiSeenIds.has(cid)) continue;
+    const srcObj = mt.worklistRowObj || null;
+    const rt = mt.reportType || (srcObj ? (srcObj[Object.keys(srcObj).find(h => /^report[\s_]*type$/i.test(String(h || '').trim()))] || '') : '');
+    if (!isClinicalTrialReportType(rt)) continue;
+    const liveState = mt.currentArgusState || '';
+    const mapped = mapArgusState(liveState);
+    if (mapped.stateMapping === 'Intake' || mapped.stateMapping === 'Invalid') continue;
+    const sm = (mt.completed || (mt.stateMapping || '').toLowerCase() === 'closed' || mapped.action === 'Close')
+      ? 'Closed'
+      : (mt.stateMapping || mapped.stateMapping || 'Closed');
+    const getSrc = (re) => {
+      if (!srcObj) return '';
+      const k = Object.keys(srcObj).find(h => re.test(String(h || '').trim()));
+      return k ? cleanStr(srcObj[k]) : '';
+    };
+    otherStateList.push({
+      caseId: cid,
+      reportType: String(rt),
+      workflowState: liveState || 'Missing in ARGUS worklist',
+      workflowCategory: sm,
+      stateMapping: sm,
+      stateAction: sm === 'Closed' ? 'Close' : 'No action',
+      isReadOnlyState: true,
+      studyId: getSrc(/study|protocol/i),
+      product: getSrc(/first suspect product/i),
+      clinicalClass: getSrc(/classification/i),
+      awareDate: excelSerialToISO(getSrc(/aware date/i)) || '',
+      regDueDate: excelSerialToISO(getSrc(/regulatory due date/i)) || '',
+      kpiDueDate: mt.kpiDueDate || excelSerialToISO(getSrc(/kpi due date/i)) || '',
+      seriousness: getSrc(/is serious|seriousness/i),
+      priority: 'P3',
+      sortScore: 99999,
+      triggers: [],
+      weight: 0,
+      alreadyAssigned: false,
+      currentOwnerId: mt.ownerId || '',
+      currentOwnerName: mt.ownerName || '',
+      acceptanceStatus: sm === 'Closed' ? 'Closed' : 'No Action',
+      recommendedOwnerId: '',
+      recommendedOwnerName: '',
+      recommendationStatus: sm === 'Closed' ? 'Closed (Not Allocated)' : 'No Action (Not Allocated)',
+      workloadBefore: null, workloadAfter: null, utilBefore: null, utilAfter: null,
+      eligibilityMatrix: [], history: []
+    });
+    uiSeenIds.add(cid);
+  }
+
   otherStateList.sort((a, b) => a.sortScore !== b.sortScore ? a.sortScore - b.sortScore : a.caseId.localeCompare(b.caseId));
   state.evaluatedCases = inScopeList;
   state.otherStateCases = otherStateList;
@@ -3386,7 +3442,7 @@ function downloadDemoWorklist() {
     'GSK-ONC-214820', 'GSK-HEM-209628', 'GSK-VAC-213503', 'GSK-IMM-208112',
     'GSK-RSP-212041', 'GSK-ONC-219402', 'GSK-VAC-215810', 'GSK-HEM-211094'
   ];
-  const reportTypes = ['Clinical Trial', 'Clinical Trial EDC', 'PMS'];
+  const reportTypes = ['Clinical Trial', 'Clinical Trial EDC'];
   const clinClasses = ['RXCT', 'VXCT', 'In-form paper', ''];
   const causalities = ['Yes', 'Related', 'Possibly Related', 'Unrelated', 'No', ''];
   const dedTags = ['Safety Acquisition', 'EOSU', 'Line Listing', 'Bulk Corrections', 'Oncology Dedicated', 'Biologics Priority'];
@@ -3556,18 +3612,20 @@ function buildMasterTrackerExportRows() {
     }
 
     const liveState = raw.workflowState || mt.currentArgusState || '';
+    const liveMapped = liveState ? mapArgusState(liveState) : { stateMapping: '', action: '' };
+    if (liveMapped.stateMapping === 'Intake' || liveMapped.stateMapping === 'Invalid') continue;
     const isCompleted = !!mt.completed
       || (mt.stateMapping || '').toLowerCase() === 'closed'
       || (mt.completionStatus || '').toLowerCase().includes('completed')
       || (mt.completionStatus || '').toLowerCase().includes('closed')
-      || (liveState && mapArgusState(liveState).action === 'Close');
+      || (liveState && liveMapped.action === 'Close');
     const closureDate = mt.closureDate || (isCompleted ? (excelSerialToISO(mt.completedAt) || (mt.completedAt ? String(mt.completedAt).slice(0, 10) : getTodayStr())) : '');
     const kpiDue = raw.kpiDueDate || mt.kpiDueDate || '';
     const kpiMet = (closureDate && kpiDue)
       ? (closureDate <= kpiDue ? 'Yes' : 'No')
       : (closureDate ? (mt.kpiMetStatus || '') : '');
     const derivedMapping = isCompleted ? 'Closed'
-      : (mt.stateMapping || (liveState ? mapArgusState(liveState).stateMapping : (mt.workflow === 'QC' ? 'QC pending' : 'DE pending')));
+      : (mt.stateMapping || (liveState ? liveMapped.stateMapping : (mt.workflow === 'QC' ? 'QC pending' : 'DE pending')));
     row['Assigned To'] = mt.ownerName || mt.ownerId || '';
     row['Assigned date & time'] = fmtRunDateTime(mt.assignedAt || mt.runAt || state.runTimestamp);
     row['State Mapping'] = derivedMapping;
@@ -3577,16 +3635,16 @@ function buildMasterTrackerExportRows() {
     entriesRows.push(row);
   }
 
-  // Also include in-scope Clinical Trial "No action" states (QC done, MR pending, DC pending) from the
-  // current worklist that are not already in masterTracker, leaving the 6 trailing tracker columns blank.
-  // Intake, Invalid, and non-Clinical Trial cases (e.g. PMS, Spontaneous) are excluded from the Master Tracker.
-  const trackedIds = new Set(entries.map(([cid]) => cid));
+  // Also include all remaining in-scope Clinical Trial cases from the current worklist (No action, Close,
+  // or unassigned in-scope DE/QC) that are not already in masterTracker, so Master Tracker count matches UI 1-to-1.
+  // Intake, Invalid, and non-Clinical Trial cases (e.g. PMS, Spontaneous) are excluded from both UI and Master Tracker.
+  const trackedIds = new Set(entriesRows.map(r => cleanStr(r[baseHeaders[0]] || r['Case Number'])));
   const extraRows = [];
   for (const raw of state.rawCases) {
     if (!raw || !raw.caseId || trackedIds.has(raw.caseId)) continue;
     if (!isClinicalTrialReportType(raw.reportType)) continue;
     const mapped = mapArgusState(raw.workflowState);
-    if (mapped.action !== 'No action' || mapped.stateMapping === 'Intake' || mapped.stateMapping === 'Invalid') continue;
+    if (mapped.stateMapping === 'Intake' || mapped.stateMapping === 'Invalid') continue;
     const nonWfPass = evaluateStep2Filters(raw, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
     if (!nonWfPass) continue;
     trackedIds.add(raw.caseId);
@@ -3610,12 +3668,30 @@ function buildMasterTrackerExportRows() {
       row['Regulatory Due Date Derived'] = raw.regDueDate || '';
       row['KPI Due Date Derived'] = raw.kpiDueDate || '';
     }
-    row['Assigned To'] = '';
-    row['Assigned date & time'] = '';
-    row['State Mapping'] = '';
-    row['Closure date'] = '';
-    row['Previous State Name'] = '';
-    row['KPI Met Status (Yes/No)'] = '';
+    if (mapped.action === 'Close') {
+      const closureDate = getTodayStr();
+      const kpiDue = raw.kpiDueDate || '';
+      row['Assigned To'] = '';
+      row['Assigned date & time'] = '';
+      row['State Mapping'] = 'Closed';
+      row['Closure date'] = closureDate;
+      row['Previous State Name'] = raw.previousStateName || raw.workflowState || '';
+      row['KPI Met Status (Yes/No)'] = (closureDate && kpiDue) ? (closureDate <= kpiDue ? 'Yes' : 'No') : '';
+    } else if (mapped.action === 'Assign') {
+      row['Assigned To'] = '';
+      row['Assigned date & time'] = '';
+      row['State Mapping'] = mapped.stateMapping || '';
+      row['Closure date'] = '';
+      row['Previous State Name'] = raw.previousStateName || raw.workflowState || '';
+      row['KPI Met Status (Yes/No)'] = '';
+    } else {
+      row['Assigned To'] = '';
+      row['Assigned date & time'] = '';
+      row['State Mapping'] = '';
+      row['Closure date'] = '';
+      row['Previous State Name'] = '';
+      row['KPI Met Status (Yes/No)'] = '';
+    }
     extraRows.push(row);
   }
   return [...entriesRows, ...extraRows];
