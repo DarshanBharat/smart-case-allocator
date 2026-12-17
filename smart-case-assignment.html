@@ -1692,7 +1692,7 @@ function seedMasterTrackerFromCases() {
       acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null,
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
-      previousStateName: '',
+      previousStateName: c.workflowState || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -1879,7 +1879,7 @@ function runAssignmentEngine() {
       assignedAt: nowIso, accepted: false,
       stateMapping: mapArgusState(raw.workflowState).stateMapping || (inScopeWf === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: raw.workflowState || '',
-      previousStateName: '',
+      previousStateName: raw.workflowState || '',
       kpiDueDate: raw.kpiDueDate || '',
       worklistRowObj: raw.rawRowObj || null,
       acceptanceStatus: raw.acceptanceStatus || 'Assigned in ARGUS',
@@ -2134,7 +2134,7 @@ function runAssignmentEngine() {
       acceptedAt: null,
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
-      previousStateName: advancedPrevState[c.caseId] || '',
+      previousStateName: advancedPrevState[c.caseId] || c.workflowState || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -3498,7 +3498,7 @@ function buildMasterTrackerExportRows() {
     row['Assigned date & time'] = fmtRunDateTime(mt.assignedAt || mt.runAt || state.runTimestamp);
     row['State Mapping'] = derivedMapping;
     row['Closure date'] = closureDate;
-    row['Previous State Name'] = mt.previousStateName || '';
+    row['Previous State Name'] = mt.previousStateName || liveState || '';
     row['KPI Met Status (Yes/No)'] = kpiMet;
     return row;
   });
