@@ -347,6 +347,11 @@
               <input id="ruleExclStudies" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
             <div>
+              <label class="block text-slate-600 mb-1">2.5b PMS Study Filter (Col R) — Extra Included Text</label>
+              <input id="rulePmsStudyIncludes" type="text" placeholder="e.g. PROTO-, GSK- (6-digit studies always included)" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+              <div class="text-[10px] text-slate-400 mt-0.5">PMS only: includes cases where Col R starts with 6 digits OR contains any text above.</div>
+            </div>
+            <div>
               <label class="block text-slate-600 mb-1">2.6 Allowed E2B Partner Exceptions (e.g. Hansoh)</label>
               <input id="ruleAllowE2B" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
@@ -542,10 +547,11 @@ function getTodayStr() {
 const DEFAULT_RULES = {
   weightedMode: false, // Simple 1.0 per case by default
   weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
-  reportTypes: ['Clinical Trial', 'Clinical Trial EDC'],
+  reportTypes: ['Clinical Trial', 'Clinical Trial EDC', 'PMS'],
   exclProducts: ['ViiV'],
   clinicalClasses: ['Rx_CT Veeva', 'Vx_CT', 'Rx_CT Paper', 'Rx_CT RAVE', 'Rx_CT Inform', 'In-form paper', 'RXCT', 'VXCT'],
   exclStudies: ['PSP', 'Market Research', 'REMS', 'FACILITATED COLLECT', 'non-GSK'],
+  pmsStudyIncludes: [],
   allowE2BRefs: ['Hansoh']
 };
 
@@ -818,9 +824,9 @@ async function restoreSession() {
     if (p.targets) state.targets = p.targets;
     if (p.rules) {
       state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
-      if (Array.isArray(state.rules.reportTypes)) {
-        state.rules.reportTypes = state.rules.reportTypes.filter(x => !/^pms$/i.test(String(x || '').trim()));
-        if (!state.rules.reportTypes.length) state.rules.reportTypes = [...DEFAULT_RULES.reportTypes];
+      if (!Array.isArray(state.rules.pmsStudyIncludes)) state.rules.pmsStudyIncludes = [];
+      if (p.rules.pmsStudyIncludes === undefined && Array.isArray(state.rules.reportTypes) && !state.rules.reportTypes.some(x => /^pms$/i.test(String(x || '').trim()))) {
+        state.rules.reportTypes.push('PMS');
       }
     }
     state.associates = p.associates || [];
@@ -1292,8 +1298,27 @@ function mapArgusState(stateName) {
   return ARGUS_STATE_MAP[key] || { stateMapping: stateName || '', action: 'No action', workflow: null };
 }
 
-function isClinicalTrialReportType(reportType) {
-  return /clinical\s*trial/i.test(String(reportType || '').trim());
+function isPmsReportType(reportType) {
+  return /^pms$/i.test(String(reportType || '').trim());
+}
+
+function isPmsStudyAllowed(studyId) {
+  const s = String(studyId || '').trim();
+  if (!s) return false;
+  if (/^\d{6}/.test(s)) return true;
+  const extra = (state.rules && Array.isArray(state.rules.pmsStudyIncludes)) ? state.rules.pmsStudyIncludes : [];
+  const sLow = s.toLowerCase();
+  return extra.some(kw => kw && sLow.includes(String(kw).trim().toLowerCase()));
+}
+
+function isTrackerScopeCase(reportType, studyId) {
+  const rt = String(reportType || '').trim();
+  const allowedRts = (state.rules && Array.isArray(state.rules.reportTypes) && state.rules.reportTypes.length)
+    ? state.rules.reportTypes.map(x => String(x || '').trim().toLowerCase())
+    : ['clinical trial', 'clinical trial edc', 'pms'];
+  if (!allowedRts.includes(rt.toLowerCase())) return false;
+  if (isPmsReportType(rt)) return isPmsStudyAllowed(studyId);
+  return true;
 }
 
 function parseMasterTrackerSheet(sheet, fileName) {
@@ -1312,6 +1337,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iWf = findColExactThenInc(['state mapping', 'workflow', 'stage', 'stream', 'state name'], 2);
   const iArgusState = findColExactThenInc(['state name', 'current argus state', 'workflow state'], -1);
   const iReportType = findColExactThenInc(['report type', 'report_type'], -1);
+  const iStudyId = findColExactThenInc(['study number', 'study id', 'protocol id', 'study_id'], -1);
   const iStatus = findColExactThenInc(['acceptance status'], -1);
   const iCompStatus = findColExactThenInc(['completion status'], -1);
   const iCompleted = findColExactThenInc(['completed'], -1);
@@ -1365,6 +1391,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
       currentArgusState: iArgusState >= 0 ? cleanStr(r[iArgusState]) : '',
       previousStateName: iPrevState >= 0 ? cleanStr(r[iPrevState]) : '',
       reportType: iReportType >= 0 ? cleanStr(r[iReportType]) : '',
+      studyId: iStudyId >= 0 ? cleanStr(r[iStudyId]) : '',
       assignedAt: (iTs >= 0 ? cleanStr(r[iTs]) : '') || new Date().toISOString(),
       accepted: accStatus.toLowerCase().includes('accept'),
       acceptanceStatus: accStatus,
@@ -1567,6 +1594,19 @@ function evaluateStep2Filters(c, targetWorkflow) {
   checks.push({ step: '2.5', field: 'Study / Protocol ID', value: st || '(missing)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
   if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
 
+  if (isPmsReportType(rt)) {
+    const pmsExtra = Array.isArray(r.pmsStudyIncludes) ? r.pmsStudyIncludes : [];
+    const pmsStPass = isPmsStudyAllowed(st);
+    checks.push({
+      step: '2.5b',
+      field: 'PMS Study Number (Col R)',
+      value: st || '(blank)',
+      pass: pmsStPass,
+      rule: `Starts with 6 digits${pmsExtra.length ? ` OR contains: ${pmsExtra.join(', ')}` : ''}`
+    });
+    if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b PMS Study Number (Col R) excluded: "${st || 'blank'}"`; }
+  }
+
   const e2b = (c.e2bPartner || '').trim(), ref = (c.e2bCompanyRef || '').trim();
   const isAllowedRef = r.allowE2BRefs.some(kw => kw && (ref.toLowerCase().includes(kw.toLowerCase()) || e2b.toLowerCase().includes(kw.toLowerCase())));
   const e2bPass = !(/health\s*authority|licensed\s*partner/i.test(e2b) && !isAllowedRef);
@@ -1729,6 +1769,7 @@ function seedMasterTrackerFromCases() {
       currentArgusState: c.workflowState || '',
       previousStateName: c.previousStateName || c.workflowState || '',
       reportType: c.reportType || '',
+      studyId: c.studyId || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -1888,6 +1929,7 @@ function runAssignmentEngine() {
         }
         if (raw.workflowState) existingMt.currentArgusState = raw.workflowState;
         if (raw.reportType) existingMt.reportType = raw.reportType;
+        if (raw.studyId) existingMt.studyId = raw.studyId;
         if (raw.kpiDueDate) existingMt.kpiDueDate = raw.kpiDueDate;
         if (raw.rawRowObj) existingMt.worklistRowObj = raw.rawRowObj;
         existingMt.stateMapping = mappedSt.stateMapping || existingMt.stateMapping || '';
@@ -1918,6 +1960,7 @@ function runAssignmentEngine() {
       currentArgusState: raw.workflowState || '',
       previousStateName: raw.previousStateName || raw.workflowState || '',
       reportType: raw.reportType || '',
+      studyId: raw.studyId || '',
       kpiDueDate: raw.kpiDueDate || '',
       worklistRowObj: raw.rawRowObj || null,
       acceptanceStatus: raw.acceptanceStatus || 'Assigned in ARGUS',
@@ -2174,6 +2217,7 @@ function runAssignmentEngine() {
       currentArgusState: c.workflowState || '',
       previousStateName: advancedPrevState[c.caseId] || c.previousStateName || c.workflowState || '',
       reportType: c.reportType || '',
+      studyId: c.studyId || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -2230,24 +2274,25 @@ function runAssignmentEngine() {
     }
   }
 
-  // Include previously tracked Clinical Trial cases missing from today's worklist (Closed) so UI count matches Master Tracker 1-to-1
+  // Include previously tracked in-scope cases missing from today's worklist (Closed) so UI count matches Master Tracker 1-to-1
   const uiSeenIds = new Set([...inScopeList.map(c => c.caseId), ...otherStateList.map(c => c.caseId)]);
   for (const [cid, mt] of Object.entries(state.masterTracker || {})) {
     if (!cid || uiSeenIds.has(cid)) continue;
     const srcObj = mt.worklistRowObj || null;
-    const rt = mt.reportType || (srcObj ? (srcObj[Object.keys(srcObj).find(h => /^report[\s_]*type$/i.test(String(h || '').trim()))] || '') : '');
-    if (!isClinicalTrialReportType(rt)) continue;
+    const getSrc = (re) => {
+      if (!srcObj) return '';
+      const k = Object.keys(srcObj).find(h => re.test(String(h || '').trim()));
+      return k ? cleanStr(srcObj[k]) : '';
+    };
+    const rt = mt.reportType || getSrc(/^report[\s_]*type$/i);
+    const st = mt.studyId || getSrc(/study[\s_]*(number|id)|protocol/i);
+    if (!isTrackerScopeCase(rt, st)) continue;
     const liveState = mt.currentArgusState || '';
     const mapped = mapArgusState(liveState);
     if (mapped.stateMapping === 'Intake' || mapped.stateMapping === 'Invalid') continue;
     const sm = (mt.completed || (mt.stateMapping || '').toLowerCase() === 'closed' || mapped.action === 'Close')
       ? 'Closed'
       : (mt.stateMapping || mapped.stateMapping || 'Closed');
-    const getSrc = (re) => {
-      if (!srcObj) return '';
-      const k = Object.keys(srcObj).find(h => re.test(String(h || '').trim()));
-      return k ? cleanStr(srcObj[k]) : '';
-    };
     otherStateList.push({
       caseId: cid,
       reportType: String(rt),
@@ -2256,7 +2301,7 @@ function runAssignmentEngine() {
       stateMapping: sm,
       stateAction: sm === 'Closed' ? 'Close' : 'No action',
       isReadOnlyState: true,
-      studyId: getSrc(/study|protocol/i),
+      studyId: st || getSrc(/study|protocol/i),
       product: getSrc(/first suspect product/i),
       clinicalClass: getSrc(/classification/i),
       awareDate: excelSerialToISO(getSrc(/aware date/i)) || '',
@@ -2974,6 +3019,7 @@ function openRulesModal() {
   document.getElementById('ruleExclProducts').value = r.exclProducts.join(', ');
   document.getElementById('ruleClinicalClass').value = r.clinicalClasses.join(', ');
   document.getElementById('ruleExclStudies').value = r.exclStudies.join(', ');
+  if (document.getElementById('rulePmsStudyIncludes')) document.getElementById('rulePmsStudyIncludes').value = (r.pmsStudyIncludes || []).join(', ');
   document.getElementById('ruleAllowE2B').value = r.allowE2BRefs.join(', ');
   document.getElementById('ruleAhtDE').value = state.targets['Data Entry']?.aht || 70;
   document.getElementById('ruleAhtQC').value = state.targets['QC']?.aht || 34;
@@ -3001,7 +3047,7 @@ function resetDefaultRules() {
   showToast('Restored default settings & timings (DE 70m, QC 34m).', 'slate');
 }
 function saveRulesAndApply() {
-  const splitCsv = id => document.getElementById(id).value.split(',').map(s => s.trim()).filter(Boolean);
+  const splitCsv = id => (document.getElementById(id)?.value || '').split(',').map(s => s.trim()).filter(Boolean);
   state.allocationMode = document.getElementById('ctrlAllocMode')?.value || 'equal';
   state.rules = {
     weightedMode: false,
@@ -3010,6 +3056,7 @@ function saveRulesAndApply() {
     exclProducts: splitCsv('ruleExclProducts'),
     clinicalClasses: splitCsv('ruleClinicalClass'),
     exclStudies: splitCsv('ruleExclStudies'),
+    pmsStudyIncludes: splitCsv('rulePmsStudyIncludes'),
     allowE2BRefs: splitCsv('ruleAllowE2B')
   };
   const deAht = Math.max(1, parseFloat(document.getElementById('ruleAhtDE')?.value) || 70);
@@ -3051,6 +3098,7 @@ function exportSettingsConfig() {
       exclProducts: document.getElementById('ruleExclProducts') ? splitCsv('ruleExclProducts') : state.rules.exclProducts,
       clinicalClasses: document.getElementById('ruleClinicalClass') ? splitCsv('ruleClinicalClass') : state.rules.clinicalClasses,
       exclStudies: document.getElementById('ruleExclStudies') ? splitCsv('ruleExclStudies') : state.rules.exclStudies,
+      pmsStudyIncludes: document.getElementById('rulePmsStudyIncludes') ? splitCsv('rulePmsStudyIncludes') : (state.rules.pmsStudyIncludes || []),
       allowE2BRefs: document.getElementById('ruleAllowE2B') ? splitCsv('ruleAllowE2B') : state.rules.allowE2BRefs
     },
     dedicatedRules: state.dedicatedRules || []
@@ -3080,6 +3128,7 @@ function importSettingsConfig(file) {
           exclProducts: cfg.rules.exclProducts || state.rules.exclProducts,
           clinicalClasses: cfg.rules.clinicalClasses || state.rules.clinicalClasses,
           exclStudies: cfg.rules.exclStudies || state.rules.exclStudies,
+          pmsStudyIncludes: Array.isArray(cfg.rules.pmsStudyIncludes) ? cfg.rules.pmsStudyIncludes : (state.rules.pmsStudyIncludes || []),
           allowE2BRefs: cfg.rules.allowE2BRefs || state.rules.allowE2BRefs
         };
       }
@@ -3583,13 +3632,22 @@ function buildMasterTrackerExportRows() {
     }
     return '';
   };
+  const getRowStudyId = (mt, raw, srcObj) => {
+    if (raw && raw.studyId) return raw.studyId;
+    if (mt && mt.studyId) return mt.studyId;
+    if (srcObj) {
+      const k = Object.keys(srcObj).find(h => /study[\s_]*(number|id)|protocol/i.test(String(h || '').trim()));
+      if (k && srcObj[k]) return String(srcObj[k]);
+    }
+    return '';
+  };
 
   const entriesRows = [];
   for (const [cid, mt] of entries) {
     const raw = rawMap[cid] || {};
     const ev = evalMap[cid] || {};
     const srcObj = raw.rawRowObj || mt.worklistRowObj || null;
-    if (!isClinicalTrialReportType(getRowReportType(mt, raw, srcObj))) continue;
+    if (!isTrackerScopeCase(getRowReportType(mt, raw, srcObj), getRowStudyId(mt, raw, srcObj))) continue;
     const row = {};
     if (srcObj) {
       baseHeaders.forEach(h => { row[h] = formatWorklistCell(h, srcObj[h]); });
@@ -3599,7 +3657,7 @@ function buildMasterTrackerExportRows() {
       row['Initial/Followup'] = raw.initialOrFollowup || '';
       row['Aware Date'] = raw.awareDate || '';
       row['Report Type'] = raw.reportType || mt.reportType || '';
-      row['Study ID'] = raw.studyId || '';
+      row['Study ID'] = raw.studyId || mt.studyId || '';
       row['First Suspect Product'] = raw.product || '';
       row['State Name'] = raw.workflowState || mt.currentArgusState || '';
       row['Is Serious'] = raw.seriousness || '';
@@ -3635,14 +3693,13 @@ function buildMasterTrackerExportRows() {
     entriesRows.push(row);
   }
 
-  // Also include all remaining in-scope Clinical Trial cases from the current worklist (No action, Close,
-  // or unassigned in-scope DE/QC) that are not already in masterTracker, so Master Tracker count matches UI 1-to-1.
-  // Intake, Invalid, and non-Clinical Trial cases (e.g. PMS, Spontaneous) are excluded from both UI and Master Tracker.
+  // Also include all remaining in-scope cases (Clinical Trial, Clinical Trial EDC, and Col-R-filtered PMS)
+  // from the current worklist (No action, Close, or unassigned in-scope DE/QC) so Master Tracker count matches UI 1-to-1.
   const trackedIds = new Set(entriesRows.map(r => cleanStr(r[baseHeaders[0]] || r['Case Number'])));
   const extraRows = [];
   for (const raw of state.rawCases) {
     if (!raw || !raw.caseId || trackedIds.has(raw.caseId)) continue;
-    if (!isClinicalTrialReportType(raw.reportType)) continue;
+    if (!isTrackerScopeCase(raw.reportType, raw.studyId)) continue;
     const mapped = mapArgusState(raw.workflowState);
     if (mapped.stateMapping === 'Intake' || mapped.stateMapping === 'Invalid') continue;
     const nonWfPass = evaluateStep2Filters(raw, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
