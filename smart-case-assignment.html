@@ -815,7 +815,7 @@ async function restoreSession() {
     if (p.targets) state.targets = p.targets;
     if (p.rules) state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
     state.associates = p.associates || [];
-    state.rawCases = (p.rawCases || []).map(c => ({ ...c, previousStateName: '' }));
+    state.rawCases = p.rawCases || [];
     state.dedicatedRules = p.dedicatedRules || [];
     state.masterTracker = p.masterTracker || {};
     state.auditLog = p.auditLog || [];
@@ -1040,6 +1040,13 @@ function colIndexToLetter(idx) {
   return s;
 }
 
+function extractPrevStateFromComment(commentText, currentStateName) {
+  const txt = String(commentText || '').trim();
+  if (!txt || /^automated\b/i.test(txt)) return currentStateName || '';
+  const m = txt.match(/Case routed from\s+(.+?)\s+(?:by|to)\s+/i);
+  return m ? m[1].trim() : (currentStateName || '');
+}
+
 function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
   const get = (row, key) => { const idx = mapping[key]; return (idx !== undefined && idx >= 0 && row[idx] !== undefined) ? row[idx] : ''; };
   const toBool = v => ['yes', 'true', '1', 'y', 'fatal', 'susar'].includes(String(v ?? '').trim().toLowerCase());
@@ -1050,6 +1057,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
   const prodNameIdx = hdrs.indexOf('product name');
   const dueSoonIdx = hdrs.indexOf('due soon');
   const serTypeIdx = hdrs.indexOf('seriousness type');
+  const commentIdx = hdrs.indexOf('comment text');
   const parsed = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -1066,6 +1074,9 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const fatalFlag = toBool(get(r, 'fatal')) || (serTypeIdx >= 0 && String(r[serTypeIdx] || '').toLowerCase().includes('fatal'));
     const rawRowObj = {};
     origHeaders.forEach((hName, cIdx) => { rawRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : ''; });
+    const wfStateVal = cleanStr(get(r, 'workflowState')) || 'Data Entry Standard';
+    const commentTxt = commentIdx >= 0 ? String(r[commentIdx] || '') : '';
+    const commentPrevState = extractPrevStateFromComment(commentTxt, wfStateVal);
     parsed.push({
       caseId,
       reportType: cleanStr(get(r, 'reportType')),
@@ -1073,7 +1084,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       productGroup: prodGroup,
       viivFlag,
       clinicalClass: cleanStr(get(r, 'clinicalClass')),
-      workflowState: cleanStr(get(r, 'workflowState')) || 'Data Entry Standard',
+      workflowState: wfStateVal,
       studyId: cleanStr(get(r, 'studyId')),
       e2bPartner: cleanStr(get(r, 'e2bPartner')),
       e2bCompanyRef: cleanStr(get(r, 'e2bCompanyRef')),
@@ -1093,7 +1104,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       assignedOwnerId,
       acceptanceStatus: cleanStr(get(r, 'acceptanceStatus')) || (assignedOwnerId ? 'Accepted' : 'Unassigned'),
       receivedAt: TODAY_STR,
-      previousStateName: '',
+      previousStateName: commentPrevState,
       sourceFile: `${fileName} [${sheetName}]`,
       rawRowObj,
       history: []
@@ -1295,7 +1306,6 @@ function parseMasterTrackerSheet(sheet, fileName) {
   if (!state.worklistHeaders.length && baseHeaders.length >= 10) state.worklistHeaders = baseHeaders;
 
   state.masterTracker = {};
-  (state.rawCases || []).forEach(c => { c.previousStateName = ''; });
   let count = 0;
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
@@ -1692,7 +1702,7 @@ function seedMasterTrackerFromCases() {
       acceptedAt: c.acceptanceStatus === 'Accepted' ? new Date().toISOString() : null,
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
-      previousStateName: c.workflowState || '',
+      previousStateName: c.previousStateName || c.workflowState || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -1879,7 +1889,7 @@ function runAssignmentEngine() {
       assignedAt: nowIso, accepted: false,
       stateMapping: mapArgusState(raw.workflowState).stateMapping || (inScopeWf === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: raw.workflowState || '',
-      previousStateName: raw.workflowState || '',
+      previousStateName: raw.previousStateName || raw.workflowState || '',
       kpiDueDate: raw.kpiDueDate || '',
       worklistRowObj: raw.rawRowObj || null,
       acceptanceStatus: raw.acceptanceStatus || 'Assigned in ARGUS',
@@ -2134,7 +2144,7 @@ function runAssignmentEngine() {
       acceptedAt: null,
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
-      previousStateName: advancedPrevState[c.caseId] || c.workflowState || '',
+      previousStateName: advancedPrevState[c.caseId] || c.previousStateName || c.workflowState || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
