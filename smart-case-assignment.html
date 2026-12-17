@@ -1286,6 +1286,10 @@ function mapArgusState(stateName) {
   return ARGUS_STATE_MAP[key] || { stateMapping: stateName || '', action: 'No action', workflow: null };
 }
 
+function isClinicalTrialReportType(reportType) {
+  return /clinical\s*trial/i.test(String(reportType || '').trim());
+}
+
 function parseMasterTrackerSheet(sheet, fileName) {
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
   if (!rows.length || !rows[0].length) return -1;
@@ -1301,6 +1305,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iOwnerId = findColExactThenInc(['owner id', 'emp', 'employee #', 'emp id'], -1);
   const iWf = findColExactThenInc(['state mapping', 'workflow', 'stage', 'stream', 'state name'], 2);
   const iArgusState = findColExactThenInc(['state name', 'current argus state', 'workflow state'], -1);
+  const iReportType = findColExactThenInc(['report type', 'report_type'], -1);
   const iStatus = findColExactThenInc(['acceptance status'], -1);
   const iCompStatus = findColExactThenInc(['completion status'], -1);
   const iCompleted = findColExactThenInc(['completed'], -1);
@@ -1353,6 +1358,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
       stateMapping: stateMappingRaw || (wfCat === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: iArgusState >= 0 ? cleanStr(r[iArgusState]) : '',
       previousStateName: iPrevState >= 0 ? cleanStr(r[iPrevState]) : '',
+      reportType: iReportType >= 0 ? cleanStr(r[iReportType]) : '',
       assignedAt: (iTs >= 0 ? cleanStr(r[iTs]) : '') || new Date().toISOString(),
       accepted: accStatus.toLowerCase().includes('accept'),
       acceptanceStatus: accStatus,
@@ -1716,6 +1722,7 @@ function seedMasterTrackerFromCases() {
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
       previousStateName: c.previousStateName || c.workflowState || '',
+      reportType: c.reportType || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -1874,6 +1881,7 @@ function runAssignmentEngine() {
           existingMt.previousStateName = existingMt.currentArgusState;
         }
         if (raw.workflowState) existingMt.currentArgusState = raw.workflowState;
+        if (raw.reportType) existingMt.reportType = raw.reportType;
         if (raw.kpiDueDate) existingMt.kpiDueDate = raw.kpiDueDate;
         if (raw.rawRowObj) existingMt.worklistRowObj = raw.rawRowObj;
         existingMt.stateMapping = mappedSt.stateMapping || existingMt.stateMapping || '';
@@ -1903,6 +1911,7 @@ function runAssignmentEngine() {
       stateMapping: mapArgusState(raw.workflowState).stateMapping || (inScopeWf === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: raw.workflowState || '',
       previousStateName: raw.previousStateName || raw.workflowState || '',
+      reportType: raw.reportType || '',
       kpiDueDate: raw.kpiDueDate || '',
       worklistRowObj: raw.rawRowObj || null,
       acceptanceStatus: raw.acceptanceStatus || 'Assigned in ARGUS',
@@ -2158,6 +2167,7 @@ function runAssignmentEngine() {
       stateMapping: mapArgusState(c.workflowState).stateMapping || (c.workflowCategory === 'QC' ? 'QC pending' : 'DE pending'),
       currentArgusState: c.workflowState || '',
       previousStateName: advancedPrevState[c.caseId] || c.previousStateName || c.workflowState || '',
+      reportType: c.reportType || '',
       kpiDueDate: c.kpiDueDate || '',
       worklistRowObj: c.rawRowObj || null,
       previousDeOwnerId: c.previousDeOwnerId || '',
@@ -3508,10 +3518,22 @@ function buildMasterTrackerExportRows() {
     ? state.worklistHeaders.filter(h => !TRACKER_EXTRA_COLS.some(e => e.toLowerCase() === h.toLowerCase()))
     : fallbackHeaders;
 
-  const entriesRows = entries.map(([cid, mt]) => {
+  const getRowReportType = (mt, raw, srcObj) => {
+    if (raw && raw.reportType) return raw.reportType;
+    if (mt && mt.reportType) return mt.reportType;
+    if (srcObj) {
+      const k = Object.keys(srcObj).find(h => /^report[\s_]*type$/i.test(String(h || '').trim()));
+      if (k && srcObj[k]) return String(srcObj[k]);
+    }
+    return '';
+  };
+
+  const entriesRows = [];
+  for (const [cid, mt] of entries) {
     const raw = rawMap[cid] || {};
     const ev = evalMap[cid] || {};
     const srcObj = raw.rawRowObj || mt.worklistRowObj || null;
+    if (!isClinicalTrialReportType(getRowReportType(mt, raw, srcObj))) continue;
     const row = {};
     if (srcObj) {
       baseHeaders.forEach(h => { row[h] = formatWorklistCell(h, srcObj[h]); });
@@ -3520,7 +3542,7 @@ function buildMasterTrackerExportRows() {
       row['Case Number'] = cid;
       row['Initial/Followup'] = raw.initialOrFollowup || '';
       row['Aware Date'] = raw.awareDate || '';
-      row['Report Type'] = raw.reportType || '';
+      row['Report Type'] = raw.reportType || mt.reportType || '';
       row['Study ID'] = raw.studyId || '';
       row['First Suspect Product'] = raw.product || '';
       row['State Name'] = raw.workflowState || mt.currentArgusState || '';
@@ -3552,16 +3574,17 @@ function buildMasterTrackerExportRows() {
     row['Closure date'] = closureDate;
     row['Previous State Name'] = mt.previousStateName || liveState || '';
     row['KPI Met Status (Yes/No)'] = kpiMet;
-    return row;
-  });
+    entriesRows.push(row);
+  }
 
-  // Also include in-scope "No action" states (QC done, MR pending, DC pending) from the
+  // Also include in-scope Clinical Trial "No action" states (QC done, MR pending, DC pending) from the
   // current worklist that are not already in masterTracker, leaving the 6 trailing tracker columns blank.
-  // Intake and Invalid cases are excluded from both the UI and the Master Tracker.
+  // Intake, Invalid, and non-Clinical Trial cases (e.g. PMS, Spontaneous) are excluded from the Master Tracker.
   const trackedIds = new Set(entries.map(([cid]) => cid));
   const extraRows = [];
   for (const raw of state.rawCases) {
     if (!raw || !raw.caseId || trackedIds.has(raw.caseId)) continue;
+    if (!isClinicalTrialReportType(raw.reportType)) continue;
     const mapped = mapArgusState(raw.workflowState);
     if (mapped.action !== 'No action' || mapped.stateMapping === 'Intake' || mapped.stateMapping === 'Invalid') continue;
     const nonWfPass = evaluateStep2Filters(raw, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
