@@ -5195,12 +5195,8 @@ function renderLandingPage(el) {
   el.innerHTML = `
     <div class="min-h-[calc(100vh-11rem)] flex flex-col items-center justify-center py-8 px-2">
       <div class="max-w-4xl w-full mx-auto space-y-8">
-        <div class="text-center space-y-2.5 max-w-2xl mx-auto">
-          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200/80 text-[11px] font-medium text-slate-600">
-            <span>Pharmacovigilance Case Operations</span>
-          </div>
+        <div class="text-center max-w-2xl mx-auto">
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Smart Case Allocation</h2>
-          <p class="text-sm text-slate-500">Select a safety workflow stream below to launch case triage, workload balancing, and Master Tracker management.</p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -5215,7 +5211,6 @@ function renderLandingPage(el) {
             </div>
             <div class="mb-2">${savedBadge}</div>
             <h3 class="text-base font-semibold text-slate-900">Clinical Trial</h3>
-            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed flex-1">DE &amp; QC case allocation, priority triage, associate capacity balancing, and Master Tracker sync for Clinical Trial &amp; PMS studies.</p>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-blue-600 text-white text-xs font-semibold transition-colors">
               <span>${hasSavedData ? 'Continue to Workspace' : 'Open Clinical Trial'}</span>
               <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
@@ -5235,7 +5230,6 @@ function renderLandingPage(el) {
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">Coming Soon</span>
             </div>
             <h3 class="text-base font-semibold text-slate-900">Vaccine</h3>
-            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed flex-1">Dedicated case intake, prioritization, and workload allocation workflow tailored for Vaccine safety operations.</p>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
               <span>Coming Soon</span>
             </div>
@@ -5254,7 +5248,6 @@ function renderLandingPage(el) {
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">Coming Soon</span>
             </div>
             <h3 class="text-base font-semibold text-slate-900">E2B</h3>
-            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed flex-1">Automated triage, partner routing, and capacity balancing for E2B electronic individual case safety reports.</p>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
               <span>Coming Soon</span>
             </div>
