@@ -51,7 +51,7 @@
       <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200/80">
         <div class="h-14 px-4 lg:px-6 flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="flex items-center gap-2.5 shrink-0">
+            <button onclick="returnToLanding()" class="flex items-center gap-2.5 shrink-0 text-left hover:opacity-85 transition focus:outline-none" title="Return to stream selection landing page">
               <img src="https://www.tcs.com/content/dam/global-tcs/en/images/who-we-are/media-kit/logo-rgb-black.png" alt="TCS" class="h-6 w-auto shrink-0 object-contain" onerror="this.style.display='none';this.nextElementSibling.classList.remove('hidden')" />
               <svg class="hidden h-5 w-auto shrink-0" viewBox="0 0 56 26" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TCS">
                 <defs>
@@ -66,11 +66,22 @@
               </svg>
               <div class="hidden sm:block h-4 w-px bg-slate-200 shrink-0"></div>
               <div class="hidden sm:block text-[13px] font-semibold text-slate-900 leading-tight whitespace-nowrap">Smart Case Allocation</div>
+            </button>
+            <div id="activeStreamBadge" class="hidden items-center gap-1.5 shrink-0">
+              <span class="text-slate-300">/</span>
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">
+                <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                <span>Clinical Trial</span>
+              </span>
+              <button onclick="returnToLanding()" class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-600 transition" title="Go back to Clinical Trial / Vaccine / E2B landing page">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                <span>Streams</span>
+              </button>
             </div>
-            <h1 id="pageTitle" class="sr-only">Import Workbooks</h1>
+            <h1 id="pageTitle" class="sr-only">Smart Case Allocation</h1>
           </div>
 
-          <div class="flex items-center gap-1.5 lg:gap-2 text-xs shrink-0">
+          <div id="headerToolbarControls" class="hidden flex items-center gap-1.5 lg:gap-2 text-xs shrink-0">
             <!-- Run Schedule -->
             <select id="ctrlRunTrigger" onchange="onRunControlsChanged()" class="hidden xl:block bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 font-medium max-w-[138px] focus:outline-none focus:ring-2 focus:ring-slate-900/10 shrink-0">
               <option value="08:40 Worklist (Full)">08:40 Full</option>
@@ -104,7 +115,7 @@
         </div>
 
         <!-- Compact Workbook & Session Status Strip -->
-        <div class="px-4 lg:px-6 py-1.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div id="headerStatusStrip" class="hidden px-4 lg:px-6 py-1.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div class="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0">
             <div class="flex items-center gap-1.5 min-w-0 max-w-[260px]">
               <span id="dotMaster" class="w-2 h-2 rounded-full bg-slate-300 shrink-0"></span>
@@ -685,6 +696,8 @@ const state = {
     'Data Entry': { target450: 6.43, target480: 6.86, aht: 70 },
     'QC': { target450: 13.0, target480: 14.0, aht: 34 }
   },
+  showLanding: true,
+  activeStream: null,
   shrinkage: 0.10,
   associates: [],
   rawCases: [],
@@ -5156,10 +5169,124 @@ function renderOverviewPage(main) {
   renderCapacityView(document.getElementById('slotCapacity'));
 }
 
+function enterWorkspace(stream) {
+  if (stream !== 'Clinical Trial') {
+    showToast(`${stream} workflow is coming soon.`, 'slate');
+    return;
+  }
+  state.showLanding = false;
+  state.activeStream = stream;
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function returnToLanding() {
+  state.showLanding = true;
+  renderAll();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderLandingPage(el) {
+  const hasSavedData = hasMaster() && hasWorklist() && hasTracker();
+  const savedBadge = hasSavedData
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>Active</span>`;
+
+  el.innerHTML = `
+    <div class="min-h-[calc(100vh-11rem)] flex flex-col items-center justify-center py-8 px-2">
+      <div class="max-w-4xl w-full mx-auto space-y-8">
+        <div class="text-center space-y-2.5 max-w-2xl mx-auto">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200/80 text-[11px] font-medium text-slate-600">
+            <span>Pharmacovigilance Case Operations</span>
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Smart Case Allocation</h2>
+          <p class="text-sm text-slate-500">Select a safety workflow stream below to launch case triage, workload balancing, and Master Tracker management.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <!-- Clinical Trial -->
+          <button type="button" onclick="enterWorkspace('Clinical Trial')"
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-blue-200/90 hover:border-blue-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            title="Open the Clinical Trial Smart Case Allocation workspace">
+            <div class="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center mb-4 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6m-5 0v5.172a2 2 0 01-.586 1.414l-4.242 4.242A2 2 0 006.586 17h10.828a2 2 0 001.414-3.172l-4.242-4.242A2 2 0 0114 8.172V3m-6 14v2a2 2 0 002 2h4a2 2 0 002-2v-2"/>
+              </svg>
+            </div>
+            <div class="mb-2">${savedBadge}</div>
+            <h3 class="text-base font-semibold text-slate-900">Clinical Trial</h3>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed flex-1">DE &amp; QC case allocation, priority triage, associate capacity balancing, and Master Tracker sync for Clinical Trial &amp; PMS studies.</p>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-blue-600 text-white text-xs font-semibold transition-colors">
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Clinical Trial'}</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </div>
+          </button>
+
+          <!-- Vaccine -->
+          <button type="button" onclick="enterWorkspace('Vaccine')"
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-300 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            title="Vaccine safety case allocation (Coming Soon)">
+            <div class="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mb-4 group-hover:bg-emerald-100 transition-colors">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+              </svg>
+            </div>
+            <div class="mb-2">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">Coming Soon</span>
+            </div>
+            <h3 class="text-base font-semibold text-slate-900">Vaccine</h3>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed flex-1">Dedicated case intake, prioritization, and workload allocation workflow tailored for Vaccine safety operations.</p>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
+              <span>Coming Soon</span>
+            </div>
+          </button>
+
+          <!-- E2B -->
+          <button type="button" onclick="enterWorkspace('E2B')"
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-slate-200/90 hover:border-violet-300 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+            title="E2B electronic safety report allocation (Coming Soon)">
+            <div class="w-12 h-12 rounded-xl bg-violet-50 border border-violet-100 text-violet-600 flex items-center justify-center mb-4 group-hover:bg-violet-100 transition-colors">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+              </svg>
+            </div>
+            <div class="mb-2">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">Coming Soon</span>
+            </div>
+            <h3 class="text-base font-semibold text-slate-900">E2B</h3>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed flex-1">Automated triage, partner routing, and capacity balancing for E2B electronic individual case safety reports.</p>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
+              <span>Coming Soon</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderAll() {
+  const toolbarEl = document.getElementById('headerToolbarControls');
+  const stripEl = document.getElementById('headerStatusStrip');
+  const badgeEl = document.getElementById('activeStreamBadge');
+  const main = document.getElementById('mainContent');
+
+  if (state.showLanding) {
+    if (toolbarEl) toolbarEl.classList.add('hidden');
+    if (stripEl) stripEl.classList.add('hidden');
+    if (badgeEl) { badgeEl.classList.add('hidden'); badgeEl.classList.remove('flex'); }
+    const pt = document.getElementById('pageTitle');
+    if (pt) pt.textContent = 'Smart Case Allocation';
+    renderLandingPage(main);
+    return;
+  }
+
+  if (toolbarEl) toolbarEl.classList.remove('hidden');
+  if (stripEl) stripEl.classList.remove('hidden');
+  if (badgeEl) { badgeEl.classList.remove('hidden'); badgeEl.classList.add('flex'); }
+
   updateSourceIndicators();
   renderSidebar();
-  const main = document.getElementById('mainContent');
   if (!hasMaster() || !hasWorklist() || !hasTracker()) { document.getElementById('pageTitle').textContent = 'Import Workbooks'; renderOnboarding(main); return; }
   const page = (VIEW_TO_PAGE[state.activeView] || { page: 'dashboard' }).page;
   state.activeView = page;
