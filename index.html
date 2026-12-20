@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
@@ -91,6 +92,12 @@
               <option value="18:40 Worklist (EOD Sweep)">18:40 EOD Sweep</option>
               <option value="Availability Change (Reassignment)">Availability Change</option>
             </select>
+
+            <!-- Logic Flow Button -->
+            <button onclick="openLogicFlowModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0" title="View Yes/No decision flowchart and live case filtering drill-down">
+              <svg class="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM9 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4zM7 10v2a2 2 0 002 2h6a2 2 0 002-2v-2"/></svg>
+              <span class="hidden sm:inline">Logic Flow</span>
+            </button>
 
             <!-- Settings Button -->
             <button onclick="openRulesModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium transition whitespace-nowrap shrink-0" title="Configure shift, time per case & scope settings">
@@ -658,6 +665,59 @@
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 text-xs">
         <button onclick="closeMissingDataModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium" title="Cancel editing missing case fields and close this dialog">Cancel</button>
         <button onclick="saveMissingDataFix()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Save the corrected case fields and re-evaluate priority and allocation">Save & Re-evaluate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Logic Flowchart & Live Case Funnel Modal -->
+  <div id="logicFlowModal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5" onclick="if(event.target===this) closeLogicFlowModal()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Header -->
+      <div class="px-6 pt-5 pb-3.5 border-b border-slate-100 shrink-0 space-y-3">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-[15px] font-semibold text-slate-900">Allocation Logic &amp; Decision Flowchart</h2>
+            <p class="text-[11.5px] text-slate-500 mt-0.5">Visual Yes/No decision tree and live case-by-case drill-down synced to your current settings.</p>
+          </div>
+          <button onclick="closeLogicFlowModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" title="Close (Esc)">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2.5 text-xs">
+          <!-- 2 Main Tabs -->
+          <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+            <button id="lfTabBtnChart" type="button" onclick="switchLogicFlowTab('chart')" class="px-3.5 py-1.5 rounded-lg font-medium transition bg-white text-slate-900 shadow-sm">Yes / No Flowchart</button>
+            <button id="lfTabBtnFunnel" type="button" onclick="switchLogicFlowTab('funnel')" class="px-3.5 py-1.5 rounded-lg font-medium transition text-slate-600 hover:text-slate-900">Live Case Drill-Down</button>
+          </div>
+          <!-- Stream Pills -->
+          <div id="lfStreamPills" class="inline-flex flex-wrap items-center gap-1.5">
+            <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 3 Streams</button>
+            <button id="lfPill_CT" type="button" onclick="selectLogicFlowStream('Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial</button>
+            <button id="lfPill_VX" type="button" onclick="selectLogicFlowStream('Vaccine')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Vaccine Spontaneous</button>
+            <button id="lfPill_E2B" type="button" onclick="selectLogicFlowStream('E2B')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">E2B Cases</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 1: Yes/No Flowchart -->
+      <div id="lfTabChart" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div class="px-6 py-2.5 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+          <span id="lfChartCaption" class="text-slate-600">Tracing how each ARGUS Worklist row is filtered, prioritized, and assigned.</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="adjustLogicFlowZoom(-0.15)" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Zoom out">−</button>
+            <button type="button" onclick="adjustLogicFlowZoom(0)" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium tabular-nums" id="lfZoomLabel" title="Reset zoom">100%</button>
+            <button type="button" onclick="adjustLogicFlowZoom(0.15)" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Zoom in">+</button>
+            <button type="button" onclick="downloadLogicFlowSvg()" class="ml-1.5 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium transition">Download SVG</button>
+          </div>
+        </div>
+        <div id="lfDiagramViewport" class="flex-1 overflow-auto p-6 bg-slate-50/40 flex justify-center items-start">
+          <div id="lfDiagramInner" class="origin-top transition-transform duration-150"></div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Live Case Funnel Drill-Down -->
+      <div id="lfTabFunnel" class="hidden flex-1 overflow-y-auto p-6 space-y-4 text-xs bg-slate-50/30">
+        <div id="lfFunnelBody"></div>
       </div>
     </div>
   </div>
@@ -3503,9 +3563,365 @@ function renderCommandResults(query) {
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCommandPalette(); }
   if (e.key === 'Escape') {
-    closeCommandPalette(); closeCaseDrawer(); closeAssocDrawer(); closeUploadModal(); closeRulesModal(); closeOverrideModal(); closeMissingDataModal();
+    closeCommandPalette(); closeCaseDrawer(); closeAssocDrawer(); closeUploadModal(); closeRulesModal(); closeOverrideModal(); closeMissingDataModal(); closeLogicFlowModal();
   }
 });
+
+// ----------------------------------------------------------------------------
+// INTERACTIVE LOGIC FLOWCHART (MERMAID YES/NO) & LIVE CASE FUNNEL DRILL-DOWN
+// ----------------------------------------------------------------------------
+const logicFlowState = { tab: 'chart', stream: 'ALL', zoom: 1.0, expandedStep: null, renderSeq: 0 };
+
+function sanitizeMermaidLabel(str) {
+  return String(str || '').replace(/["`<>]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function buildMermaidDiagram(stream) {
+  const ctR = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
+  const vxR = state.streamRules['Vaccine'] || DEFAULT_STREAM_RULES['Vaccine'];
+  const e2bR = state.streamRules['E2B'] || DEFAULT_STREAM_RULES['E2B'];
+  const pm = e2bR.proportionalMix || { enabled: true, p1MaxPct: 30, p2MaxPct: 30 };
+  const e2bMixTxt = pm.enabled
+    ? `Proportion Mix: ${pm.p1MaxPct}% P1 / ${pm.p2MaxPct}% P2 / ${Math.max(0, 100 - pm.p1MaxPct - pm.p2MaxPct)}% P3`
+    : 'Equal Distribution';
+  const nirTxt = (e2bR.priorityProductNames || []).length ? sanitizeMermaidLabel(e2bR.priorityProductNames.join(', ')) : 'None';
+  const vxExclCtry = (vxR.exclCountries || []).length ? sanitizeMermaidLabel(vxR.exclCountries.join(', ')) : 'None';
+
+  const commonStyles = `
+    classDef startNode fill:#0f172a,stroke:#0f172a,color:#ffffff,rx:8,ry:8;
+    classDef decision fill:#f8fafc,stroke:#64748b,color:#0f172a;
+    classDef ctNode fill:#eff6ff,stroke:#2563eb,color:#1e3a8a;
+    classDef vxNode fill:#ecfdf5,stroke:#059669,color:#065f46;
+    classDef e2bNode fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95;
+    classDef holdNode fill:#fffbeb,stroke:#d97706,color:#92400e;
+    classDef dropNode fill:#f1f5f9,stroke:#cbd5e1,color:#64748b;
+  `;
+
+  if (stream === 'ALL') {
+    return `flowchart TD
+      A["ARGUS Worklist Row"]:::startNode --> B{"Workflow State is<br/>Data Entry or Case QC?"}:::decision
+      B -- No --> DROP1["Excluded / Other State<br/>(Intake, MR, JP, Closed)"]:::dropNode
+      B -- Yes --> C{"First Suspect Product<br/>is Blank?"}:::decision
+      C -- Yes --> HOLD["Held for Team Lead<br/>Manual Routing / Transfer"]:::holdNode
+      C -- No --> D{"Product is ViiV?"}:::decision
+      D -- Yes --> DROP2["Out of Scope<br/>(ViiV Team)"]:::dropNode
+      D -- No --> E{"E2B Partner =<br/>Health Authority / LP / Other?"}:::decision
+      E -- Yes --> E2B_PMS{"If PMS: 6-digit or<br/>CT PMS study?"}:::decision
+      E2B_PMS -- "Yes / Not PMS" --> E2B["E2B Cases Tile<br/>Priority Boost: ${nirTxt}<br/>${e2bMixTxt}"]:::e2bNode
+      E2B_PMS -- No --> DROP3["Excluded Non-CT PMS"]:::dropNode
+      E -- "No (Internal / Blank)" --> F{"Report Type =<br/>Clinical Trial / CT EDC?"}:::decision
+      F -- Yes --> CT["Clinical Trial Tile<br/>Standard CT Balancing"]:::ctNode
+      F -- No --> G{"Report Type = PMS?"}:::decision
+      G -- Yes --> H{"Col R starts with 6 digits<br/>or in CT PMS list?"}:::decision
+      H -- Yes --> CT
+      H -- No --> I{"Product = Vaccine &<br/>Country != ${vxExclCtry}?"}:::decision
+      G -- "No (Spontaneous)" --> I
+      I -- Yes --> VX["Vaccine Spontaneous Tile<br/>Standard CT Balancing"]:::vxNode
+      I -- No --> DROP4["Other Stream<br/>(Rx Sponta / Literature)"]:::dropNode
+      ${commonStyles}`;
+  }
+
+  if (stream === 'Clinical Trial') {
+    const rts = sanitizeMermaidLabel((ctR.reportTypes || []).join(', ') || 'All');
+    const exclP = sanitizeMermaidLabel((ctR.exclProducts || []).join(', ') || 'None');
+    const exclS = sanitizeMermaidLabel((ctR.exclStudies || []).slice(0, 4).join(', ') || 'None');
+    return `flowchart TD
+      A["ARGUS Worklist Row"]:::startNode --> B{"Report Type in<br/>${rts}?"}:::decision
+      B -- No --> D1["Excluded (2.1)"]:::dropNode
+      B -- Yes --> C{"Product excludes<br/>${exclP}?"}:::decision
+      C -- No --> D2["Excluded (2.2)"]:::dropNode
+      C -- Yes --> D{"Case Class in<br/>Rx_CT / Vx_CT / Blank?"}:::decision
+      D -- No --> D3["Excluded (2.3)"]:::dropNode
+      D -- Yes --> E{"Workflow State =<br/>DE or Case QC?"}:::decision
+      E -- No --> D4["Other State / Excluded (2.4)"]:::dropNode
+      E -- Yes --> F{"Study excludes ${exclS}<br/>& if PMS: 6-digit / CT list?"}:::decision
+      F -- No --> D5["Excluded Study (2.5 / 2.5b)"]:::dropNode
+      F -- Yes --> G{"E2B Partner excludes<br/>HA / LP (except Hansoh)?"}:::decision
+      G -- No --> D6["Excluded E2B (2.6)"]:::dropNode
+      G -- Yes --> H{"Product is Blank?"}:::decision
+      H -- Yes --> HOLD["Held — Blank Product<br/>Team Lead Routes / Transfers"]:::holdNode
+      H -- No --> P["Priority P1 / P2 / P3<br/>Equal or Performance Balance"]:::ctNode
+      ${commonStyles}`;
+  }
+
+  if (stream === 'Vaccine') {
+    const rts = sanitizeMermaidLabel((vxR.reportTypes || []).join(', ') || 'PMS, Spontaneous');
+    const exclE2B = sanitizeMermaidLabel((vxR.exclE2BPartners || []).join(', ') || 'None');
+    const exclS = sanitizeMermaidLabel((vxR.exclStudies || []).join(', ') || 'None');
+    return `flowchart TD
+      A["ARGUS Worklist Row"]:::startNode --> B{"E2B Partner excludes<br/>${exclE2B}?"}:::decision
+      B -- No --> D1["Excluded — Goes to E2B (2.6)"]:::dropNode
+      B -- Yes --> C{"Report Type in<br/>${rts}?"}:::decision
+      C -- No --> D2["Excluded (2.1)"]:::dropNode
+      C -- Yes --> D{"Product = Vaccine or Blank?<br/>(Excl. Pharma & ViiV)"}:::decision
+      D -- No --> D3["Excluded (2.2)"]:::dropNode
+      D -- Yes --> E{"Case Type = Vx_Spont<br/>or Blank?"}:::decision
+      E -- No --> D4["Excluded (2.3)"]:::dropNode
+      E -- Yes --> F{"Country != ${vxExclCtry}<br/>& Study != ${exclS}?"}:::decision
+      F -- No --> D5["Excluded Country / Study"]:::dropNode
+      F -- Yes --> G{"If PMS: NOT a 6-digit<br/>or CT PMS study?"}:::decision
+      G -- No --> D6["Goes to Clinical Trial (2.5b)"]:::dropNode
+      G -- Yes --> H{"Workflow State =<br/>DE or Case QC?"}:::decision
+      H -- No --> D7["Other State / Excluded (2.4)"]:::dropNode
+      H -- Yes --> I{"Product is Blank?"}:::decision
+      I -- Yes --> HOLD["Held — Blank Product<br/>Team Lead Routes / Transfers"]:::holdNode
+      I -- No --> P["Priority P1 / P2 / P3<br/>Same Balancing as Clinical Trial"]:::vxNode
+      ${commonStyles}`;
+  }
+
+  // E2B
+  const inclE2B = sanitizeMermaidLabel((e2bR.inclE2BPartners || []).join(', ') || 'HA, LP, Other');
+  const exclP = sanitizeMermaidLabel((e2bR.exclProducts || []).join(', ') || 'ViiV');
+  return `flowchart TD
+    A["ARGUS Worklist Row"]:::startNode --> B{"E2B Partner in<br/>${inclE2B}?<br/>(Excl. Internal)"}:::decision
+    B -- No --> D1["Excluded (2.1)"]:::dropNode
+    B -- Yes --> C{"Product in Non-GSK, Pharma,<br/>Vaccine, Blank? (Excl. ${exclP})"}:::decision
+    C -- No --> D2["Excluded (2.2)"]:::dropNode
+    C -- Yes --> D{"Workflow State =<br/>DE or Case QC?"}:::decision
+    D -- No --> D3["Other State / Excluded (2.4)"]:::dropNode
+    D -- Yes --> E{"If PMS: 6-digit or<br/>CT PMS study?"}:::decision
+    E -- No --> D4["Excluded Non-CT PMS (2.5b)"]:::dropNode
+    E -- Yes --> F{"Product is Blank?"}:::decision
+    F -- Yes --> HOLD["Held — Blank Product<br/>Team Lead Routes / Transfers"]:::holdNode
+    F -- No --> G["Priority P1 / P2 / P3<br/>Boost: ${nirTxt}"]:::e2bNode
+    G --> H["E2B Balancing<br/>${e2bMixTxt}<br/>(Certified first for P1)"]:::e2bNode
+    ${commonStyles}`;
+}
+
+function openLogicFlowModal(preferredStream = null) {
+  logicFlowState.stream = preferredStream || (state.showLanding ? 'ALL' : getActiveStreamKey());
+  logicFlowState.tab = 'chart';
+  logicFlowState.zoom = 1.0;
+  logicFlowState.expandedStep = null;
+  document.getElementById('logicFlowModal').classList.remove('hidden');
+  updateLogicFlowUI();
+}
+
+function closeLogicFlowModal() {
+  document.getElementById('logicFlowModal')?.classList.add('hidden');
+}
+
+function switchLogicFlowTab(tab) {
+  logicFlowState.tab = tab;
+  if (tab === 'funnel' && logicFlowState.stream === 'ALL') {
+    logicFlowState.stream = getActiveStreamKey();
+  }
+  logicFlowState.expandedStep = null;
+  updateLogicFlowUI();
+}
+
+function selectLogicFlowStream(stream) {
+  logicFlowState.stream = stream;
+  logicFlowState.expandedStep = null;
+  updateLogicFlowUI();
+}
+
+function adjustLogicFlowZoom(delta) {
+  logicFlowState.zoom = delta === 0 ? 1.0 : Math.min(1.8, Math.max(0.55, Number((logicFlowState.zoom + delta).toFixed(2))));
+  const inner = document.getElementById('lfDiagramInner');
+  const lbl = document.getElementById('lfZoomLabel');
+  if (inner) inner.style.transform = `scale(${logicFlowState.zoom})`;
+  if (lbl) lbl.textContent = `${Math.round(logicFlowState.zoom * 100)}%`;
+}
+
+function downloadLogicFlowSvg() {
+  const svg = document.querySelector('#lfDiagramInner svg');
+  if (!svg) { showToast('Diagram is still rendering.', 'amber'); return; }
+  const xml = new XMLSerializer().serializeToString(svg);
+  const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `SmartCaseAllocation_Logic_${logicFlowState.stream.replace(/\s+/g, '_')}.svg`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Downloaded flowchart SVG', 'emerald');
+}
+
+function updateLogicFlowUI() {
+  const isChart = logicFlowState.tab === 'chart';
+  document.getElementById('lfTabChart')?.classList.toggle('hidden', !isChart);
+  document.getElementById('lfTabFunnel')?.classList.toggle('hidden', isChart);
+  document.getElementById('lfPill_ALL')?.classList.toggle('hidden', !isChart);
+
+  const bC = document.getElementById('lfTabBtnChart'), bF = document.getElementById('lfTabBtnFunnel');
+  if (bC) bC.className = `px-3.5 py-1.5 rounded-lg font-medium transition ${isChart ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+  if (bF) bF.className = `px-3.5 py-1.5 rounded-lg font-medium transition ${!isChart ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+
+  const pillMap = [
+    { id: 'lfPill_ALL', key: 'ALL', act: 'bg-slate-900 text-white border-slate-900' },
+    { id: 'lfPill_CT', key: 'Clinical Trial', act: 'bg-blue-600 text-white border-blue-600' },
+    { id: 'lfPill_VX', key: 'Vaccine', act: 'bg-emerald-600 text-white border-emerald-600' },
+    { id: 'lfPill_E2B', key: 'E2B', act: 'bg-violet-600 text-white border-violet-600' }
+  ];
+  pillMap.forEach(p => {
+    const el = document.getElementById(p.id);
+    if (!el) return;
+    el.className = `px-2.5 py-1 rounded-lg border text-[11px] font-medium transition ${logicFlowState.stream === p.key ? p.act : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}`;
+    if (!isChart && p.key === 'ALL') el.classList.add('hidden');
+  });
+
+  if (isChart) renderMermaidFlowchart();
+  else renderLiveCaseFunnel();
+}
+
+async function renderMermaidFlowchart() {
+  const inner = document.getElementById('lfDiagramInner');
+  const cap = document.getElementById('lfChartCaption');
+  if (!inner) return;
+  const s = logicFlowState.stream;
+  if (cap) {
+    cap.textContent = s === 'ALL'
+      ? 'High-level Yes/No routing across Clinical Trial, Vaccine Spontaneous, and E2B Cases.'
+      : `Live Yes/No decision tree for ${getStreamDisplayName(s)} (synced with your current Settings).`;
+  }
+  const def = buildMermaidDiagram(s);
+  inner.style.transform = `scale(${logicFlowState.zoom})`;
+  const lbl = document.getElementById('lfZoomLabel');
+  if (lbl) lbl.textContent = `${Math.round(logicFlowState.zoom * 100)}%`;
+
+  if (typeof mermaid === 'undefined') {
+    inner.innerHTML = `<div class="p-6 text-xs text-slate-500">Mermaid library unavailable offline. Switch to the <strong>Live Case Drill-Down</strong> tab.</div>`;
+    return;
+  }
+  try {
+    mermaid.initialize({ startOnLoad: false, theme: 'base', securityLevel: 'loose', flowchart: { curve: 'basis', nodeSpacing: 34, rankSpacing: 42 }, themeVariables: { fontFamily: 'Inter, system-ui, sans-serif', fontSize: '12px', lineColor: '#64748b' } });
+    logicFlowState.renderSeq++;
+    const { svg } = await mermaid.render(`lf_svg_${logicFlowState.renderSeq}`, def);
+    inner.innerHTML = svg;
+  } catch (err) {
+    console.error('Mermaid render error:', err);
+    inner.innerHTML = `<div class="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">Could not render diagram: ${escHtml(err.message)}</div>`;
+  }
+}
+
+function computeStreamFunnelSteps(streamKey) {
+  const total = state.rawCases.length;
+  const stepsMap = new Map();
+  const droppedByStep = new Map();
+  let keptDE = 0, keptQC = 0, blankHeld = 0;
+
+  for (const raw of state.rawCases) {
+    const deRes = evaluateStep2Filters(raw, 'Data Entry', streamKey);
+    const qcRes = deRes.inScope ? null : evaluateStep2Filters(raw, 'QC', streamKey);
+    const inScope = deRes.inScope || (qcRes && qcRes.inScope);
+
+    // Record step metadata from checks
+    deRes.checks.forEach(ch => {
+      if (!stepsMap.has(ch.step)) stepsMap.set(ch.step, { step: ch.step, field: ch.field, rule: ch.rule });
+    });
+
+    if (inScope) {
+      if (deRes.inScope) keptDE++; else keptQC++;
+      if (!String(raw.productGroup || '').trim() && !String(raw.product || '').trim()) blankHeld++;
+    } else {
+      // Find first failing check (ignoring 2.4 if QC passed? No, if neither DE nor QC passed, find first non-2.4 failure or 2.4)
+      const firstFail = deRes.checks.find(ch => !ch.pass && ch.step !== '2.4') || deRes.checks.find(ch => !ch.pass);
+      if (firstFail) {
+        if (!droppedByStep.has(firstFail.step)) droppedByStep.set(firstFail.step, []);
+        droppedByStep.get(firstFail.step).push({ raw, reason: `${firstFail.field}: ${firstFail.value}` });
+      }
+    }
+  }
+
+  let remaining = total;
+  const rows = [];
+  for (const [stepKey, meta] of stepsMap.entries()) {
+    const dropped = droppedByStep.get(stepKey) || [];
+    const before = remaining;
+    remaining = Math.max(0, remaining - dropped.length);
+    rows.push({ ...meta, before, after: remaining, dropped });
+  }
+  return { total, rows, keptDE, keptQC, keptTotal: keptDE + keptQC, blankHeld };
+}
+
+function renderLiveCaseFunnel() {
+  const el = document.getElementById('lfFunnelBody');
+  if (!el) return;
+  const sKey = logicFlowState.stream === 'ALL' ? getActiveStreamKey() : logicFlowState.stream;
+  if (!hasWorklist()) {
+    el.innerHTML = `
+      <div class="max-w-md mx-auto my-12 bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3">
+        <div class="text-sm font-semibold text-slate-900">Upload an ARGUS Worklist to see live counts</div>
+        <p class="text-xs text-slate-500">Once your worklist is uploaded, this view shows exactly how many cases pass or drop at each filter step — and lets you click any step to inspect the dropped rows.</p>
+        <button type="button" onclick="closeLogicFlowModal(); openUploadModal();" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium">Upload Worklist</button>
+      </div>`;
+    return;
+  }
+
+  const f = computeStreamFunnelSteps(sKey);
+  el.innerHTML = `
+    <div class="space-y-3 max-w-4xl mx-auto">
+      <div class="bg-white rounded-xl border border-slate-200/90 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-semibold text-slate-900">${escHtml(getStreamDisplayName(sKey))} — Live Filtering Waterfall</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Click any step below to drill down into the exact cases dropped at that filter.</div>
+        </div>
+        <div class="flex items-center gap-2 text-[11px] tabular-nums">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">Total: ${f.total}</span>
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">In-Scope: ${f.keptTotal} (${f.keptDE} DE • ${f.keptQC} QC)</span>
+          ${f.blankHeld ? `<span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 font-semibold">Blank Held: ${f.blankHeld}</span>` : ''}
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        ${f.rows.map(r => {
+          const pct = f.total > 0 ? Math.round((r.after / f.total) * 100) : 0;
+          const isOpen = logicFlowState.expandedStep === r.step;
+          return `
+            <div class="bg-white rounded-xl border ${isOpen ? 'border-slate-400 shadow-sm' : 'border-slate-200/80'} overflow-hidden transition">
+              <button type="button" onclick="logicFlowState.expandedStep = logicFlowState.expandedStep === '${r.step}' ? null : '${r.step}'; renderLiveCaseFunnel()"
+                class="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/80 text-left">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold">Step ${escHtml(r.step)}</span>
+                    <span class="font-semibold text-slate-900">${escHtml(r.field)}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 mt-0.5 truncate">${escHtml(r.rule)}</div>
+                </div>
+                <div class="flex items-center gap-3 shrink-0 tabular-nums">
+                  <div class="w-24 hidden sm:block">
+                    <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-slate-800 rounded-full" style="width:${pct}%"></div></div>
+                    <div class="text-[10px] text-slate-400 text-right mt-0.5">${pct}% left</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold text-[11px]">${r.after} kept</span>
+                  <span class="px-2 py-0.5 rounded-md ${r.dropped.length ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-400'} font-semibold text-[11px]">−${r.dropped.length} dropped</span>
+                  <span class="text-slate-400 text-xs">${isOpen ? '▲' : '▼'}</span>
+                </div>
+              </button>
+              ${isOpen ? `
+                <div class="border-t border-slate-100 bg-slate-50/50 p-3">
+                  ${r.dropped.length ? `
+                    <div class="text-[11px] text-slate-500 mb-2">Showing ${Math.min(25, r.dropped.length)} of <strong>${r.dropped.length}</strong> dropped cases at Step ${escHtml(r.step)}:</div>
+                    <div class="overflow-x-auto bg-white rounded-lg border border-slate-200/80">
+                      <table class="w-full text-left text-[11px]">
+                        <thead class="bg-slate-50 border-b border-slate-100 text-slate-500">
+                          <tr><th class="px-3 py-1.5">Case ID</th><th class="px-3 py-1.5">Report Type</th><th class="px-3 py-1.5">Product</th><th class="px-3 py-1.5">E2B Partner</th><th class="px-3 py-1.5">Study / Country</th><th class="px-3 py-1.5">Workflow State</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                          ${r.dropped.slice(0, 25).map(d => `
+                            <tr class="hover:bg-slate-50">
+                              <td class="px-3 py-1.5 font-mono font-semibold"><button onclick="closeLogicFlowModal(); openCaseDrawer('${escHtml(d.raw.caseId)}')" class="text-slate-900 hover:underline">${escHtml(d.raw.caseId)}</button></td>
+                              <td class="px-3 py-1.5 text-slate-600">${escHtml(d.raw.reportType || '—')}</td>
+                              <td class="px-3 py-1.5 text-slate-600">${escHtml(d.raw.productGroup || d.raw.product || '(blank)')}</td>
+                              <td class="px-3 py-1.5 text-slate-600">${escHtml(d.raw.e2bPartner || '—')}</td>
+                              <td class="px-3 py-1.5 text-slate-600">${escHtml(d.raw.studyId || '—')}${d.raw.country ? ` / ${escHtml(d.raw.country)}` : ''}</td>
+                              <td class="px-3 py-1.5 text-slate-600">${escHtml(d.raw.workflowState || '—')}</td>
+                            </tr>
+                          `).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  ` : `<div class="text-center py-3 text-slate-400 text-[11px]">No cases were dropped at this step.</div>`}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
 
 // ----------------------------------------------------------------------------
 // RULES & WEIGHTS MODAL
@@ -5864,6 +6280,14 @@ function renderLandingPage(el) {
               <span>${hasSavedData ? 'Continue to Workspace' : 'Open E2B'}</span>
               <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
+          </button>
+        </div>
+
+        <div class="flex justify-center pt-1">
+          <button type="button" onclick="openLogicFlowModal('ALL')"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-xs font-medium text-slate-700 shadow-xs transition">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM9 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4zM7 10v2a2 2 0 002 2h6a2 2 0 002-2v-2"/></svg>
+            <span>View Decision Logic Flowchart</span>
           </button>
         </div>
       </div>
