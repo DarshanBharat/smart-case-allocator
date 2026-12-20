@@ -1931,6 +1931,15 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
   // STREAM: VACCINE SPONTANEOUS (Single clean filter + non-CT PMS routing)
   // ------------------------------------------------------------------------
   if (streamKey === 'Vaccine') {
+    const e2b = (c.e2bPartner || '').trim();
+    const inclE2B = Array.isArray(r.inclE2BPartners) ? r.inclE2BPartners : [];
+    const exclE2B = Array.isArray(r.exclE2BPartners) ? r.exclE2BPartners : [];
+    const e2bExcl = exclE2B.length > 0 && matchesKeywordList(e2b, exclE2B);
+    const e2bIncl = !inclE2B.length || e2b === '' || matchesKeywordList(e2b, inclE2B);
+    const e2bPass = !e2bExcl && e2bIncl;
+    checks.push({ step: '2.6', field: 'E2B Partner Type (Col AL/AM)', value: e2b || '(blank)', pass: e2bPass, rule: `Include: ${inclE2B.join(', ') || 'All'}, blank • Exclude: ${exclE2B.join(', ') || 'None'}` });
+    if (!e2bPass && inScope) { inScope = false; firstExclusionReason = `2.6 Excluded E2B Partner: "${e2b}"`; }
+
     const rt = (c.reportType || '').trim();
     const rtPass = !r.reportTypes.length || r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
     checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
