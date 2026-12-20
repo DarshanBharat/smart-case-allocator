@@ -518,17 +518,36 @@
       </div>
       <div class="p-5 space-y-3.5 text-xs">
         <div class="bg-slate-50 border border-slate-200/80 rounded-lg p-3 grid grid-cols-2 gap-2">
-          <div><span class="text-slate-500">Recommended</span><div id="ovrOldOwner" class="font-semibold text-slate-900 mt-0.5"></div></div>
+          <div><span class="text-slate-500">Current Owner / Status</span><div id="ovrOldOwner" class="font-semibold text-slate-900 mt-0.5"></div></div>
           <div><span class="text-slate-500">Priority / Load</span><div id="ovrCaseMeta" class="font-semibold text-slate-900 mt-0.5"></div></div>
         </div>
-        <div>
-          <label class="block font-medium text-slate-700 mb-1">Assign To (All Associates)</label>
+        <!-- Mode Toggle: Within Team vs Cross-Team Transfer -->
+        <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl border border-slate-200/70 gap-1">
+          <button id="ovrTabAssoc" type="button" onclick="setOverrideMode('associate')" class="px-3 py-1.5 rounded-lg font-medium transition bg-white text-slate-900 shadow-sm">Reassign to Associate</button>
+          <button id="ovrTabTeam" type="button" onclick="setOverrideMode('team')" class="px-3 py-1.5 rounded-lg font-medium transition text-slate-600 hover:text-slate-900">Transfer to Another Team</button>
+        </div>
+        <div id="ovrAssocSection">
+          <label class="block font-medium text-slate-700 mb-1">Assign To (Current Team Associates)</label>
           <input id="ovrAssocSearch" type="text" oninput="renderOverrideAssocOptions(this.value)" placeholder="Search associate by name, ID, role, or team lead..." class="w-full border border-slate-200 rounded-lg px-3 py-1.5 mb-1.5 bg-white text-xs" />
           <select id="ovrNewAssoc" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white"></select>
+        </div>
+        <div id="ovrTeamSection" class="hidden space-y-1.5">
+          <label class="block font-medium text-slate-700">Target Case-Type Team</label>
+          <select id="ovrTargetTeam" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white font-medium text-slate-800">
+            <option value="Clinical Trial">Clinical Trial</option>
+            <option value="E2B">E2B Cases</option>
+            <option value="Vaccine">Vaccine Spontaneous</option>
+            <option value="Rx Spontaneous">Rx / Pharma Spontaneous</option>
+            <option value="Literature">Literature</option>
+            <option value="ViiV">ViiV Team</option>
+          </select>
+          <p class="text-[11px] text-slate-500">Releases this case from the current associate and routes it to the selected team for allocation.</p>
         </div>
         <div>
           <label class="block font-medium text-slate-700 mb-1">Reassignment Reason</label>
           <select id="ovrReasonCode" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white">
+            <option value="Blank Product — Routed to Owning Team">Blank Product — Routed to Owning Team</option>
+            <option value="Misclassified Case / Wrong Case Category">Misclassified Case / Wrong Case Category</option>
             <option value="Urgent Due-Date Escalation / Load Rebalance">Urgent Due-Date Escalation / Load Rebalance</option>
             <option value="Unplanned Leave / Shift Coverage">Unplanned Leave / Shift Coverage</option>
             <option value="Sponsor / Dedicated Protocol Requirement">Sponsor / Dedicated Protocol Requirement</option>
@@ -545,7 +564,7 @@
       </div>
       <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2 text-xs">
         <button onclick="closeOverrideModal()" class="px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-medium" title="Cancel reassignment and close this dialog">Cancel</button>
-        <button onclick="confirmOverride()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Reassign this case to the selected associate and update the Master Tracker">Confirm Reassignment</button>
+        <button id="ovrConfirmBtn" onclick="confirmOverride()" class="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium" title="Confirm reassignment or cross-team transfer">Confirm Reassignment</button>
       </div>
     </div>
   </div>
@@ -1895,48 +1914,10 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
   }
 
   // ------------------------------------------------------------------------
-  // STREAM: VACCINE SPONTANEOUS (2-Branch UNION)
+  // STREAM: VACCINE SPONTANEOUS (Single clean filter + non-CT PMS routing)
   // ------------------------------------------------------------------------
   if (streamKey === 'Vaccine') {
-    const e2b = (c.e2bPartner || '').trim();
-    const cc = (c.clinicalClass || '').trim();
     const rt = (c.reportType || '').trim();
-    const st = (c.studyId || '').trim();
-    const wfLow = (c.workflowState || '').trim().toLowerCase();
-    const isHealthAuth = /health\s*authority/i.test(e2b);
-    const isVxSpontClass = cc.toLowerCase() === 'vx_spont';
-    const vxStateBlocked = wfLow.includes('invalid case qc') || wfLow.includes('indsr medical rev');
-    const mappedSt = mapArgusState(c.workflowState);
-    const wfPass = !vxStateBlocked && mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
-
-    // Branch A (Step 3.1): E2B Health Authority Case + Case Type = Vx_Spont
-    if (isHealthAuth && isVxSpontClass) {
-      checks.push({ step: '3.1', field: 'Branch A: E2B HA + Vx_Spont', value: `${e2b} / ${cc}`, pass: true, rule: 'Include E2B Health Authority with Vx_Spont' });
-      checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
-      if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
-
-      if (Array.isArray(r.exclStudies) && r.exclStudies.length) {
-        const stPass = !r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
-        checks.push({ step: '2.5', field: 'Study / Protocol ID (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
-        if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
-      }
-      if (isPmsReportType(rt)) {
-        const pmsExtra = Array.isArray(r.pmsStudyIncludes) ? r.pmsStudyIncludes : [];
-        const pmsStPass = isPmsStudyAllowed(st, r);
-        checks.push({ step: '2.5b', field: 'PMS Study Number (Col R)', value: st || '(blank)', pass: pmsStPass, rule: `Starts with 6 digits${pmsExtra.length ? ` OR contains: ${pmsExtra.join(', ')}` : ''}` });
-        if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b PMS Study Number (Col R) excluded: "${st || 'blank'}"`; }
-      }
-      const pc = evalConfigurableProductAndCountry(c, r, checks);
-      if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
-      return { inScope, checks, firstExclusionReason };
-    }
-
-    // Branch B (Steps 3.2 - 3.9): Main Vaccine Spontaneous Pool
-    const inclE2B = Array.isArray(r.inclE2BPartners) ? r.inclE2BPartners : [];
-    const e2bPass = !isHealthAuth && (!inclE2B.length || e2b === '' || matchesKeywordList(e2b, inclE2B));
-    checks.push({ step: '2.6', field: 'E2B Partner Type (Col AL/AM)', value: e2b || '(blank)', pass: e2bPass, rule: `Include: ${inclE2B.join(', ')}, blank • Exclude: E2B HA (non-Vx_Spont)` });
-    if (!e2bPass && inScope) { inScope = false; firstExclusionReason = isHealthAuth ? `3.1/3.2 E2B Health Authority without Vx_Spont ("${cc || 'blank'}")` : `3.2 Excluded E2B Partner: "${e2b}"`; }
-
     const rtPass = !r.reportTypes.length || r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
     checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
     if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
@@ -1947,27 +1928,36 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
     const prodExcl = c.viivFlag || (exclP.length > 0 && matchesKeywordList(prod, exclP));
     const prodIncl = !inclP.length || prod === '' || matchesKeywordList(prod, inclP);
     const prodPass = !prodExcl && prodIncl;
-    checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank)', pass: prodPass, rule: `Include: ${inclP.join(', ')}, blank • Exclude: ${exclP.join(', ')}` });
+    checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank — hold for review)', pass: prodPass, rule: `Include: ${inclP.join(', ')}, blank • Exclude: ${exclP.join(', ')}` });
     if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod || 'ViiV'}"`; }
 
+    const cc = (c.clinicalClass || '').trim();
     const ccNorm = cc.toLowerCase().replace(/_/g, ' ');
     const ccPass = !r.clinicalClasses.length || cc === '' || r.clinicalClasses.some(x => { const xn = x.toLowerCase().replace(/_/g, ' '); return ccNorm === xn || ccNorm.includes(xn); });
-    checks.push({ step: '2.3', field: 'Case Classification (Col AU)', value: cc || '(blank)', pass: ccPass, rule: `Include: ${r.clinicalClasses.join(', ')}, blank` });
+    checks.push({ step: '2.3', field: 'Case Type Classification (Col AU)', value: cc || '(blank)', pass: ccPass, rule: `Include: ${r.clinicalClasses.join(', ')}, blank` });
     if (!ccPass && inScope) { inScope = false; firstExclusionReason = `2.3 Excluded Classification: "${cc}"`; }
 
+    const wfLow = (c.workflowState || '').trim().toLowerCase();
+    const vxStateBlocked = wfLow.includes('invalid case qc') || wfLow.includes('indsr medical rev');
+    const mappedSt = mapArgusState(c.workflowState);
+    const wfPass = !vxStateBlocked && mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
     checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
     if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
 
+    const st = (c.studyId || '').trim();
     if (Array.isArray(r.exclStudies) && r.exclStudies.length) {
       const stPass = !r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
       checks.push({ step: '2.5', field: 'Study / Protocol ID (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
       if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
     }
+    // PMS Routing: Clinical Trial takes PMS matching CT study criteria (6-digit or CT PMS list);
+    // Vaccine Spontaneous takes the REMAINING (non-CT) PMS cases!
     if (isPmsReportType(rt)) {
-      const pmsExtra = Array.isArray(r.pmsStudyIncludes) ? r.pmsStudyIncludes : [];
-      const pmsStPass = isPmsStudyAllowed(st, r);
-      checks.push({ step: '2.5b', field: 'PMS Study Number (Col R)', value: st || '(blank)', pass: pmsStPass, rule: `Starts with 6 digits${pmsExtra.length ? ` OR contains: ${pmsExtra.join(', ')}` : ''}` });
-      if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b PMS Study Number (Col R) excluded: "${st || 'blank'}"`; }
+      const ctRules = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
+      const isCtPms = st !== '' && isPmsStudyAllowed(st, ctRules);
+      const pmsStPass = !isCtPms;
+      checks.push({ step: '2.5b', field: 'PMS Routing (Col R)', value: st || '(blank)', pass: pmsStPass, rule: 'Exclude Clinical Trial PMS studies (6-digit / CT list); keep remaining PMS' });
+      if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b Clinical Trial PMS Study routed to CT: "${st}"`; }
     }
 
     const pc = evalConfigurableProductAndCountry(c, r, checks);
@@ -2418,11 +2408,24 @@ function runAssignmentEngine() {
   state.associates.forEach(a => { p1LoadMap[a.empId] = 0; bandLoadMap[a.empId] = { P1: 0, P2: 0, P3: 0 }; });
   const propMix = (state.rules && state.rules.proportionalMix) ? state.rules.proportionalMix : { enabled: false, p1MaxPct: 30, p2MaxPct: 30 };
 
+  const activeStreamKey = getActiveStreamKey();
+
   for (const raw of state.rawCases) {
+    const mtPre = state.masterTracker[raw.caseId];
+    const routedHere = mtPre && mtPre.routedToStream === activeStreamKey;
+    const routedElsewhere = mtPre && mtPre.routedToStream && mtPre.routedToStream !== activeStreamKey;
+
     const deRes = evaluateStep2Filters(raw, 'Data Entry');
     const qcRes = deRes.inScope ? null : evaluateStep2Filters(raw, 'QC');
-    const caseWf = deRes.inScope ? 'Data Entry' : (qcRes && qcRes.inScope ? 'QC' : null);
+    let caseWf = deRes.inScope ? 'Data Entry' : (qcRes && qcRes.inScope ? 'QC' : null);
     const fRes = deRes.inScope ? deRes : qcRes;
+
+    // If a Team Lead explicitly transferred this case INTO the current stream, bring it in scope for its DE/QC stage
+    if (!caseWf && routedHere) {
+      const mapped = mapArgusState(raw.workflowState);
+      if (mapped.action === 'Assign' && mapped.workflow) caseWf = mapped.workflow;
+    }
+
     if (!caseWf) {
       const nonWfPass = deRes.checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
       if (nonWfPass) {
@@ -2458,7 +2461,7 @@ function runAssignmentEngine() {
     const weight = computeCaseWeight(raw);
     const pRes = evaluatePriority(raw);
     const mt = state.masterTracker[raw.caseId];
-    const isDup = mt && mt.workflow === caseWf;
+    const isDup = mt && mt.ownerId && mt.workflow === caseWf && !routedElsewhere;
     if (isDup) {
       if (raw.workflowState && mt.currentArgusState && mt.currentArgusState.toLowerCase() !== raw.workflowState.toLowerCase()) {
         mt.previousStateName = mt.currentArgusState;
@@ -2468,21 +2471,36 @@ function runAssignmentEngine() {
       if (raw.rawRowObj) mt.worklistRowObj = raw.rawRowObj;
     }
 
+    const isBlankProduct = !String(raw.productGroup || '').trim() && !String(raw.product || '').trim();
+    const blankProductHeld = isBlankProduct && !isDup && !routedHere && !routedElsewhere;
+
     const evalCase = {
-      ...raw, workflowCategory: caseWf, stateMapping: mapArgusState(raw.workflowState).stateMapping || (caseWf === 'QC' ? 'QC pending' : 'DE pending'), stateAction: 'Assign', isReadOnlyState: false, weight, filterChecks: fRes.checks, ...pRes,
+      ...raw, workflowCategory: caseWf, stateMapping: mapArgusState(raw.workflowState).stateMapping || (caseWf === 'QC' ? 'QC pending' : 'DE pending'), stateAction: 'Assign', isReadOnlyState: false, weight, filterChecks: (fRes || deRes).checks, ...pRes,
       alreadyAssigned: !!isDup,
-      currentOwnerId: isDup ? mt.ownerId : '', currentOwnerName: isDup ? mt.ownerName : '',
+      blankProductHeld,
+      routedToStream: mt?.routedToStream || '',
+      routedElsewhere: !!routedElsewhere,
+      currentOwnerId: isDup ? mt.ownerId : '',
+      currentOwnerName: routedElsewhere ? `Team: ${mt.routedToStream}` : (isDup ? mt.ownerName : ''),
       previousDeOwnerId: raw.previousDeOwnerId || (mt && mt.previousDeOwnerId) || '',
       previousDeOwnerName: raw.previousDeOwnerName || (mt && mt.previousDeOwnerName) || '',
       plannedQcOwnerId: raw.plannedQcOwnerId || (mt && mt.plannedQcOwnerId) || '',
       plannedQcOwnerName: raw.plannedQcOwnerName || (mt && mt.plannedQcOwnerName) || '',
-      acceptanceStatus: isDup ? (mt.acceptanceStatus || 'Accepted') : 'Unassigned',
+      acceptanceStatus: routedElsewhere ? `Transferred → ${mt.routedToStream}` : (blankProductHeld ? 'Held — Blank Product' : (isDup ? (mt.acceptanceStatus || 'Accepted') : 'Unassigned')),
       dedicatedRule: findDedicatedMapping(raw),
       recommendedOwnerId: '', recommendedOwnerName: '',
-      recommendationStatus: isDup ? 'Assigned' : 'Pending',
+      recommendationStatus: routedElsewhere ? `Transferred → ${mt.routedToStream}` : (blankProductHeld ? 'Held — Blank Product' : (isDup ? 'Assigned' : 'Pending')),
       workloadBefore: null, workloadAfter: null, utilBefore: null, utilAfter: null,
       eligibilityMatrix: [], history: raw.history || []
     };
+
+    if (blankProductHeld) {
+      exceptions.push({
+        id: `EXC-BLANKPROD-${raw.caseId}`, type: 'Blank Product — Needs Routing', severity: 'High', caseId: raw.caseId,
+        systemAction: 'Held from auto-assignment.', leadAction: 'Review and route to owning case-type team or assign manually.',
+        detail: `First Suspect Product (Col U) is blank (${caseWf}).`
+      });
+    }
 
     if (pRes.missingFields.length) {
       exceptions.push({ id: `EXC-MISS-${raw.caseId}`, type: 'Missing Data', severity: 'High', caseId: raw.caseId, systemAction: 'Conservative priority (P2).', leadAction: 'Correct source attributes.', detail: `Missing: ${pRes.missingFields.join(', ')}` });
@@ -2567,7 +2585,7 @@ function runAssignmentEngine() {
       pendingByWf[W] = Math.max(0, (pendingByWf[W] || 0) - 1);
     }
 
-    if (c.alreadyAssigned) continue;
+    if (c.alreadyAssigned || c.blankProductHeld || c.routedElsewhere) continue;
     if (staleHalted) { c.recommendationStatus = 'Halted (Stale)'; continue; }
     if ((trigger.includes('16:40') || trigger.includes('18:40')) && c.priority === 'P3') { c.recommendationStatus = 'Deferred (Due Sweep)'; continue; }
 
@@ -3730,13 +3748,25 @@ function renderBulkReassignAssocOptions(query = '') {
   if (prevVal && (prevVal === 'AUTO' || list.some(m => m.associate.empId === prevVal))) sel.value = prevVal;
 }
 
-function openOverrideModal(caseId) {
+function setOverrideMode(mode) {
+  state.overrideMode = mode === 'team' ? 'team' : 'associate';
+  const isTeam = state.overrideMode === 'team';
+  document.getElementById('ovrAssocSection')?.classList.toggle('hidden', isTeam);
+  document.getElementById('ovrTeamSection')?.classList.toggle('hidden', !isTeam);
+  const bA = document.getElementById('ovrTabAssoc'), bT = document.getElementById('ovrTabTeam');
+  if (bA) bA.className = `px-3 py-1.5 rounded-lg font-medium transition ${!isTeam ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+  if (bT) bT.className = `px-3 py-1.5 rounded-lg font-medium transition ${isTeam ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+  const btn = document.getElementById('ovrConfirmBtn');
+  if (btn) btn.textContent = isTeam ? 'Transfer to Team' : 'Confirm Reassignment';
+}
+
+function openOverrideModal(caseId, defaultMode = 'associate') {
   const c = state.evaluatedCases.find(x => x.caseId === caseId); if (!c) return;
   state.overrideTargetCaseId = caseId;
   const caseWf = c.workflowCategory || state.masterTracker[caseId]?.workflow || 'Data Entry';
   const loadMap = computeActiveWorkloadMap();
-  document.getElementById('ovrSub').textContent = `${c.caseId} • ${caseWf} • ${c.studyId || 'No Study'} • ${c.product}`;
-  document.getElementById('ovrOldOwner').textContent = c.currentOwnerName || c.recommendedOwnerName || 'Unassigned / Held';
+  document.getElementById('ovrSub').textContent = `${c.caseId} • ${caseWf} • ${c.studyId || 'No Study'} • ${c.product || '(Blank Product)'}`;
+  document.getElementById('ovrOldOwner').textContent = c.currentOwnerName || c.recommendedOwnerName || (c.blankProductHeld ? 'Held — Blank Product' : 'Unassigned / Held');
   document.getElementById('ovrCaseMeta').textContent = `${c.priority} (#${c.tieBreakRank}) • ${fmtCases(c.weight)}`;
   state._ovrAssocList = state.associates
     .filter(a => a.empId !== c.currentOwnerId)
@@ -3745,22 +3775,77 @@ function openOverrideModal(caseId) {
   const searchEl = document.getElementById('ovrAssocSearch');
   if (searchEl) searchEl.value = '';
   renderOverrideAssocOptions('');
+  const teamSel = document.getElementById('ovrTargetTeam');
+  if (teamSel) {
+    const curStream = getActiveStreamKey();
+    const firstOther = Array.from(teamSel.options).find(o => o.value !== curStream);
+    if (firstOther) teamSel.value = firstOther.value;
+  }
+  const reasonSel = document.getElementById('ovrReasonCode');
+  if (reasonSel && c.blankProductHeld) reasonSel.value = 'Blank Product — Routed to Owning Team';
+  else if (reasonSel && defaultMode === 'team') reasonSel.value = 'Misclassified Case / Wrong Case Category';
+  setOverrideMode(c.blankProductHeld ? 'team' : defaultMode);
   document.getElementById('ovrNotes').value = '';
   document.getElementById('overrideModal').classList.remove('hidden');
 }
 function closeOverrideModal() { document.getElementById('overrideModal').classList.add('hidden'); }
 function confirmOverride() {
-  const caseId = state.overrideTargetCaseId, newAssocId = document.getElementById('ovrNewAssoc').value, reasonCode = document.getElementById('ovrReasonCode').value, notes = document.getElementById('ovrNotes').value.trim();
-  const c = state.evaluatedCases.find(x => x.caseId === caseId), newAssoc = state.associates.find(a => a.empId === newAssocId);
-  if (!c || !newAssoc) return;
+  const caseId = state.overrideTargetCaseId, reasonCode = document.getElementById('ovrReasonCode').value, notes = document.getElementById('ovrNotes').value.trim();
+  const c = state.evaluatedCases.find(x => x.caseId === caseId);
+  if (!c) return;
   const caseWf = c.workflowCategory || state.masterTracker[caseId]?.workflow || 'Data Entry';
-  const oldOwner = c.recommendedOwnerName || c.currentOwnerName || 'Unassigned', ts = new Date().toISOString();
+  const oldOwner = c.currentOwnerName || c.recommendedOwnerName || 'Unassigned', ts = new Date().toISOString();
   const prevMt = state.masterTracker[caseId] || {};
+
+  // Cross-Team Transfer Mode
+  if (state.overrideMode === 'team') {
+    const targetTeam = document.getElementById('ovrTargetTeam')?.value;
+    if (!targetTeam) return;
+    const fromTeam = getActiveStreamKey();
+    state.masterTracker[caseId] = {
+      ...prevMt,
+      ownerId: '',
+      ownerName: `Team: ${targetTeam}`,
+      routedToStream: targetTeam,
+      routedFromStream: fromTeam,
+      workflow: caseWf,
+      stateMapping: prevMt.stateMapping || (caseWf === 'QC' ? 'QC pending' : 'DE pending'),
+      currentArgusState: prevMt.currentArgusState || c.workflowState || '',
+      previousStateName: prevMt.previousStateName || c.previousStateName || c.workflowState || '',
+      kpiDueDate: prevMt.kpiDueDate || c.kpiDueDate || '',
+      worklistRowObj: prevMt.worklistRowObj || c.rawRowObj || null,
+      plannedQcOwnerId: '',
+      plannedQcOwnerName: '',
+      assignedAt: ts,
+      accepted: false,
+      acceptanceStatus: `Transferred → ${targetTeam}`,
+      acceptedAt: null
+    };
+    const raw = state.rawCases.find(x => x.caseId === caseId);
+    if (raw) {
+      raw.assignedOwnerId = '';
+      raw.acceptanceStatus = `Transferred → ${targetTeam}`;
+      raw.history = raw.history || [];
+      raw.history.push({ ts, event: `Cross-Team Transfer (${fromTeam} → ${targetTeam})`, owner: `Team: ${targetTeam}`, by: getActiveTeamLead(), note: `${reasonCode}${notes ? ' — ' + notes : ''}` });
+    }
+    logAudit({ action: 'CROSS_TEAM_TRANSFER', caseId, recommended: c.recommendedOwnerName || 'None', oldOwner: `${oldOwner} (${fromTeam})`, newOwner: `Team: ${targetTeam}`, reason: `${reasonCode}${notes ? ' | ' + notes : ''}`, assignedAt: ts });
+    closeOverrideModal();
+    runAssignmentEngine();
+    if (state.drawerCaseId === caseId) openCaseDrawer(caseId);
+    showToast(`Transferred ${caseId} → ${targetTeam}`, 'emerald');
+    return;
+  }
+
+  // Within-Team Associate Reassignment Mode
+  const newAssocId = document.getElementById('ovrNewAssoc').value;
+  const newAssoc = state.associates.find(a => a.empId === newAssocId);
+  if (!newAssoc) return;
   const clearPlannedQc = caseWf === 'Data Entry' && (prevMt.plannedQcOwnerId === newAssoc.empId || !needsQcReservation(c, newAssoc));
   state.masterTracker[caseId] = {
     ...prevMt,
     ownerId: newAssoc.empId,
     ownerName: newAssoc.name,
+    routedToStream: '',
     workflow: caseWf,
     stateMapping: prevMt.stateMapping || (caseWf === 'QC' ? 'QC pending' : 'DE pending'),
     currentArgusState: prevMt.currentArgusState || c.workflowState || '',
@@ -4999,8 +5084,30 @@ function renderWorkbench(el) {
   const bulkAllAssocs = f.showReassignPanel ? state.associates.map(a => evaluateEligibilityForCase(bulkSampleCase, a, bulkWf || a.workflowCategory, bulkLoadMap, null)).sort(sortAllManualCandidates) : [];
   if (f.showReassignPanel) state._bulkAssocList = bulkAllAssocs;
 
+  const blankHeldCases = state.evaluatedCases.filter(c => c.blankProductHeld);
   el.innerHTML = `
     <div class="space-y-3.5">
+      ${blankHeldCases.length ? `
+        <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span>
+              <span class="font-semibold text-amber-900">Blank First Suspect Product — Held for Team Lead Routing (${blankHeldCases.length})</span>
+            </div>
+            <span class="text-[11px] text-amber-700">Not auto-assigned. Route each case to its owning team or assign manually.</span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            ${blankHeldCases.slice(0, 12).map(c => `
+              <div class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-amber-200/90 shadow-xs">
+                <button onclick="openCaseDrawer('${c.caseId}')" class="font-mono font-semibold text-slate-900 hover:underline">${escHtml(c.caseId)}</button>
+                <span class="text-[11px] text-slate-500">${escHtml(c.reportType || '—')} • ${escHtml(c.workflowCategory)}</span>
+                <button onclick="openOverrideModal('${c.caseId}', 'team')" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-medium transition">Route / Assign</button>
+              </div>
+            `).join('')}
+            ${blankHeldCases.length > 12 ? `<span class="self-center text-[11px] text-amber-800 font-medium">+${blankHeldCases.length - 12} more in table below</span>` : ''}
+          </div>
+        </div>
+      ` : ''}
       <!-- Priority Band Summary Pills (Combined Prioritization Sheet) -->
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <button onclick="state.workbenchFilter.priority='ALL'; renderAll()" class="px-2.5 py-1 rounded-lg border font-medium transition ${f.priority==='ALL'?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-600 border-slate-200 hover:border-slate-400'}" title="Show cases from all priority bands (P1, P2, and P3)">All (${baseRows.length})</button>
