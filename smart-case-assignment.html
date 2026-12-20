@@ -544,7 +544,7 @@
             <option value="Clinical Trial">Clinical Trial</option>
             <option value="E2B">E2B Cases</option>
             <option value="Vaccine">Vaccine Spontaneous</option>
-            <option value="Rx Spontaneous">Rx / Pharma Spontaneous</option>
+            <option value="Spontaneous PMS">Spontaneous PMS</option>
             <option value="Literature">Literature</option>
             <option value="ViiV">ViiV Team</option>
           </select>
@@ -691,9 +691,10 @@
           </div>
           <!-- Stream Pills -->
           <div id="lfStreamPills" class="inline-flex flex-wrap items-center gap-1.5">
-            <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 4 Streams</button>
+            <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 5 Streams</button>
             <button id="lfPill_CT" type="button" onclick="selectLogicFlowStream('Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial</button>
             <button id="lfPill_VX" type="button" onclick="selectLogicFlowStream('Vaccine')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Vaccine Spontaneous</button>
+            <button id="lfPill_SPMS" type="button" onclick="selectLogicFlowStream('Spontaneous PMS')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous PMS</button>
             <button id="lfPill_E2B" type="button" onclick="selectLogicFlowStream('E2B')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">E2B Cases</button>
             <button id="lfPill_LIT" type="button" onclick="selectLogicFlowStream('Literature')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Literature</button>
           </div>
@@ -833,6 +834,25 @@ const DEFAULT_STREAM_RULES = {
     exclCountries: [],
     inclE2BPartners: ['E2B Internal Partner'],
     exclE2BPartners: ['E2B Health Authority', 'E2B Licensed Partner'],
+    allowE2BRefs: [],
+    proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
+  },
+  'Spontaneous PMS': {
+    weightedMode: false,
+    weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
+    reportTypes: ['PMS', 'Spontaneous'],
+    inclProducts: ['Pharma', 'Non-GSK'],
+    exclProducts: ['ViiV', 'Vaccine'],
+    inclProductNames: [],
+    exclProductNames: [],
+    priorityProductNames: [],
+    clinicalClasses: ['Rx_Spontaneous'],
+    exclStudies: [],
+    pmsStudyIncludes: [],
+    inclCountries: [],
+    exclCountries: [],
+    inclE2BPartners: ['E2B Health Authority', 'E2B Licensed Partner', 'E2B Internal Partner', 'E2B Other'],
+    exclE2BPartners: [],
     allowE2BRefs: [],
     proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
   }
@@ -1648,7 +1668,7 @@ function isTrackerScopeCase(reportType, studyId) {
     : [];
   if (allowedRts.length && !allowedRts.includes(rt.toLowerCase())) return false;
   if (isPmsReportType(rt)) {
-    if (sKey === 'Vaccine') {
+    if (sKey === 'Vaccine' || sKey === 'Spontaneous PMS') {
       const ctRules = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
       const st = String(studyId || '').trim();
       return !(st !== '' && isPmsStudyAllowed(st, ctRules));
@@ -2112,6 +2132,69 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
       checks.push({ step: '2.5', field: 'Study / Protocol ID (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
       if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
     }
+
+    const pc = evalConfigurableProductAndCountry(c, r, checks);
+    if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
+
+    return { inScope, checks, firstExclusionReason };
+  }
+
+  // ------------------------------------------------------------------------
+  // STREAM: SPONTANEOUS PMS (Pharma / Non-GSK — Strictly per Doc 2 Steps 2.1-2.6)
+  // ------------------------------------------------------------------------
+  if (streamKey === 'Spontaneous PMS') {
+    const rt = (c.reportType || '').trim();
+    const rtPass = !r.reportTypes.length || r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
+    checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
+    if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
+
+    const prod = (c.productGroup || c.product || '').trim();
+    const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
+    const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
+    const prodExcl = c.viivFlag || (exclP.length > 0 && matchesKeywordList(prod, exclP));
+    const prodIncl = !inclP.length || prod === '' || matchesKeywordList(prod, inclP);
+    const prodPass = !prodExcl && prodIncl;
+    checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank — hold for review)', pass: prodPass, rule: `Include: ${inclP.join(', ')}, blank • Exclude: ${exclP.join(', ')}` });
+    if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod || 'ViiV'}"`; }
+
+    const mappedSt = mapArgusState(c.workflowState);
+    const wfPass = mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
+    checks.push({ step: '2.4', field: 'Workflow State (Col X)', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
+    if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
+
+    // Step 2.4 & 2.5 (Strict Word file rule):
+    // If E2B Partner is Health Authority or Licensed Partner -> keep ONLY Rx_Spontaneous (blank NOT allowed).
+    // Otherwise -> keep Rx_Spontaneous or blank.
+    const e2b = (c.e2bPartner || '').trim();
+    const cc = (c.clinicalClass || '').trim();
+    const ccNorm = cc.toLowerCase().replace(/_/g, ' ');
+    const isE2BHaLp = /health\s*authority|licensed\s*partner/i.test(e2b);
+    const matchesRxSpont = r.clinicalClasses.some(x => { const xn = x.toLowerCase().replace(/_/g, ' '); return ccNorm === xn || ccNorm.includes(xn); });
+    const e2bExcl = Array.isArray(r.exclE2BPartners) && r.exclE2BPartners.length > 0 && matchesKeywordList(e2b, r.exclE2BPartners);
+    const e2bCcPass = !e2bExcl && (isE2BHaLp ? matchesRxSpont : (!r.clinicalClasses.length || cc === '' || matchesRxSpont));
+    checks.push({
+      step: '2.5',
+      field: 'E2B Partner (AM) & Case Class (AU)',
+      value: `${e2b || '(blank)'} / ${cc || '(blank)'}`,
+      pass: e2bCcPass,
+      rule: `E2B HA/LP requires Rx_Spontaneous; others allow ${r.clinicalClasses.join(', ')}, blank`
+    });
+    if (!e2bCcPass && inScope) {
+      inScope = false;
+      firstExclusionReason = isE2BHaLp
+        ? `2.4/2.5 E2B HA/LP requires Rx_Spontaneous (got "${cc || 'blank'}")`
+        : `2.5 Excluded Classification: "${cc}"`;
+    }
+
+    // Step 2.6: Exclude 6-digit CT study numbers & CT PMS studies
+    const st = (c.studyId || '').trim();
+    const isSixDigit = /^\d{6}/.test(st);
+    const ctRules = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
+    const isCtPms = isPmsReportType(rt) && st !== '' && isPmsStudyAllowed(st, ctRules);
+    const exclStHit = Array.isArray(r.exclStudies) && r.exclStudies.length > 0 && r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
+    const stPass = !isSixDigit && !isCtPms && !exclStHit;
+    checks.push({ step: '2.6', field: 'Study Number (Col R)', value: st || '(blank)', pass: stPass, rule: 'Exclude 6-digit CT studies & CT PMS studies' });
+    if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.6 Excluded 6-digit / CT Study: "${st}"`; }
 
     const pc = evalConfigurableProductAndCountry(c, r, checks);
     if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
@@ -3663,6 +3746,7 @@ function buildMermaidDiagram(stream) {
     classDef decision fill:#f8fafc,stroke:#64748b,color:#0f172a;
     classDef ctNode fill:#eff6ff,stroke:#2563eb,color:#1e3a8a;
     classDef vxNode fill:#ecfdf5,stroke:#059669,color:#065f46;
+    classDef spmsNode fill:#ecfeff,stroke:#0891b2,color:#155e75;
     classDef e2bNode fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95;
     classDef litNode fill:#fffbeb,stroke:#d97706,color:#92400e;
     classDef holdNode fill:#fef3c7,stroke:#b45309,color:#78350f;
@@ -3688,10 +3772,10 @@ function buildMermaidDiagram(stream) {
       F -- No --> G{"Report Type = PMS?"}:::decision
       G -- Yes --> H{"Col R starts with 6 digits<br/>or in CT PMS list?"}:::decision
       H -- Yes --> CT
-      H -- No --> I{"Product = Vaccine &<br/>Country != ${vxExclCtry}?"}:::decision
+      H -- No --> I{"First Suspect Product?"}:::decision
       G -- "No (Spontaneous)" --> I
-      I -- Yes --> VX["Vaccine Spontaneous Tile<br/>Standard CT Balancing"]:::vxNode
-      I -- No --> DROP4["Other Stream<br/>(Rx Spontaneous)"]:::dropNode
+      I -- "Vaccine (Country != ${vxExclCtry})" --> VX["Vaccine Spontaneous Tile<br/>Standard CT Balancing"]:::vxNode
+      I -- "Pharma / Non-GSK" --> SPMS["Spontaneous PMS Tile<br/>Rx_Spontaneous / Blank<br/>Standard CT Balancing"]:::spmsNode
       ${commonStyles}`;
   }
 
@@ -3763,6 +3847,28 @@ function buildMermaidDiagram(stream) {
       F -- Yes --> G{"Product is Blank?"}:::decision
       G -- Yes --> HOLD["Held — Blank Product<br/>Team Lead Routes / Transfers"]:::holdNode
       G -- No --> P["Priority P1 / P2 / P3<br/>Same Balancing as Clinical Trial"]:::litNode
+      ${commonStyles}`;
+  }
+
+  if (stream === 'Spontaneous PMS') {
+    const spR = state.streamRules['Spontaneous PMS'] || DEFAULT_STREAM_RULES['Spontaneous PMS'];
+    const rts = sanitizeMermaidLabel((spR.reportTypes || []).join(', ') || 'PMS, Spontaneous');
+    const prods = sanitizeMermaidLabel((spR.inclProducts || []).join(', ') || 'Pharma, Non-GSK');
+    const exclP = sanitizeMermaidLabel((spR.exclProducts || []).join(', ') || 'ViiV, Vaccine');
+    return `flowchart TD
+      A["ARGUS Worklist Row"]:::startNode --> B{"Report Type in<br/>${rts}?"}:::decision
+      B -- No --> D1["Excluded (2.1)"]:::dropNode
+      B -- Yes --> C{"Product in ${prods}, Blank?<br/>(Excl. ${exclP})"}:::decision
+      C -- No --> D2["Excluded (2.2)"]:::dropNode
+      C -- Yes --> D{"Workflow State =<br/>DE or Case QC?<br/>(No Intake)"}:::decision
+      D -- No --> D3["Other State / Excluded (2.4)"]:::dropNode
+      D -- Yes --> E{"If E2B HA / LP: Class = Rx_Spontaneous?<br/>Else: Rx_Spontaneous or Blank?"}:::decision
+      E -- No --> D4["Excluded E2B / Class (2.4 / 2.5)"]:::dropNode
+      E -- Yes --> F{"Study Number (Col R)<br/>is NOT 6-digit / CT PMS?"}:::decision
+      F -- No --> D5["Goes to Clinical Trial (2.6)"]:::dropNode
+      F -- Yes --> G{"Product is Blank?"}:::decision
+      G -- Yes --> HOLD["Held — Blank Product<br/>Team Lead Routes / Transfers"]:::holdNode
+      G -- No --> P["Priority P1 / P2 / P3<br/>Same Balancing as Clinical Trial"]:::spmsNode
       ${commonStyles}`;
   }
 
@@ -3845,6 +3951,7 @@ function updateLogicFlowUI() {
     { id: 'lfPill_ALL', key: 'ALL', act: 'bg-slate-900 text-white border-slate-900' },
     { id: 'lfPill_CT', key: 'Clinical Trial', act: 'bg-blue-600 text-white border-blue-600' },
     { id: 'lfPill_VX', key: 'Vaccine', act: 'bg-emerald-600 text-white border-emerald-600' },
+    { id: 'lfPill_SPMS', key: 'Spontaneous PMS', act: 'bg-cyan-600 text-white border-cyan-600' },
     { id: 'lfPill_E2B', key: 'E2B', act: 'bg-violet-600 text-white border-violet-600' },
     { id: 'lfPill_LIT', key: 'Literature', act: 'bg-amber-600 text-white border-amber-600' }
   ];
@@ -3866,7 +3973,7 @@ async function renderMermaidFlowchart() {
   const s = logicFlowState.stream;
   if (cap) {
     cap.textContent = s === 'ALL'
-      ? 'High-level Yes/No routing across Clinical Trial, Vaccine Spontaneous, E2B Cases, and Literature.'
+      ? 'High-level Yes/No routing across Clinical Trial, Vaccine Spontaneous, Spontaneous PMS, E2B Cases, and Literature.'
       : `Live Yes/No decision tree for ${getStreamDisplayName(s)} (synced with your current Settings).`;
   }
   const def = buildMermaidDiagram(s);
@@ -4062,6 +4169,9 @@ function openRulesModal() {
     } else if (sKey === 'Literature') {
       pill.textContent = 'Literature';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80';
+    } else if (sKey === 'Spontaneous PMS') {
+      pill.textContent = 'Spontaneous PMS';
+      pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200/80';
     } else {
       pill.textContent = 'Clinical Trial';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80';
@@ -6298,6 +6408,10 @@ function updateActiveStreamBadgeUI() {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-600';
     lbl.textContent = 'Literature';
+  } else if (sKey === 'Spontaneous PMS') {
+    pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200/80 text-[11px] font-semibold';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-600';
+    lbl.textContent = 'Spontaneous PMS';
   } else {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-blue-600';
@@ -6325,6 +6439,9 @@ function renderLandingPage(el) {
   const litBadge = hasSavedData
     ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
     : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Active</span>`;
+  const spmsBadge = hasSavedData
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>Active</span>`;
 
   el.innerHTML = `
     <div class="min-h-[calc(100vh-11rem)] flex flex-col items-center justify-center py-8 px-2">
@@ -6333,7 +6450,7 @@ function renderLandingPage(el) {
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Smart Case Allocation</h2>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <!-- Clinical Trial -->
           <button type="button" onclick="enterWorkspace('Clinical Trial')"
             class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-blue-200/90 hover:border-blue-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
@@ -6364,6 +6481,23 @@ function renderLandingPage(el) {
             <h3 class="text-base font-semibold text-slate-900">Vaccine Spontaneous</h3>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-emerald-600 text-white text-xs font-semibold transition-colors">
               <span>${hasSavedData ? 'Continue to Workspace' : 'Open Vaccine Spontaneous'}</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </div>
+          </button>
+
+          <!-- Spontaneous PMS -->
+          <button type="button" onclick="enterWorkspace('Spontaneous PMS')"
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-cyan-200/90 hover:border-cyan-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
+            title="Open the Spontaneous PMS (Pharma / Non-GSK) Smart Case Allocation workspace">
+            <div class="w-12 h-12 rounded-xl bg-cyan-50 border border-cyan-100 text-cyan-600 flex items-center justify-center mb-4 group-hover:bg-cyan-600 group-hover:text-white transition-colors">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/>
+              </svg>
+            </div>
+            <div class="mb-2">${spmsBadge}</div>
+            <h3 class="text-base font-semibold text-slate-900">Spontaneous PMS</h3>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-cyan-600 text-white text-xs font-semibold transition-colors">
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Spontaneous PMS'}</span>
               <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
           </button>
