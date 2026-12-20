@@ -561,7 +561,7 @@
           <select id="ovrTargetTeam" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white font-medium text-slate-800">
             <option value="Clinical Trial">Clinical Trial</option>
             <option value="E2B">E2B Cases</option>
-            <option value="Vaccine">Vaccine Spontaneous</option>
+            <option value="Vaccine">Spontaneous Vaccine</option>
             <option value="Spontaneous PMS">Spontaneous PMS</option>
             <option value="Literature">Literature</option>
             <option value="Spontaneous ViiV">Spontaneous ViiV</option>
@@ -711,7 +711,7 @@
           <div id="lfStreamPills" class="inline-flex flex-wrap items-center gap-1.5">
             <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 6 Streams</button>
             <button id="lfPill_CT" type="button" onclick="selectLogicFlowStream('Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial</button>
-            <button id="lfPill_VX" type="button" onclick="selectLogicFlowStream('Vaccine')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Vaccine Spontaneous</button>
+            <button id="lfPill_VX" type="button" onclick="selectLogicFlowStream('Vaccine')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous Vaccine</button>
             <button id="lfPill_SPMS" type="button" onclick="selectLogicFlowStream('Spontaneous PMS')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous PMS</button>
             <button id="lfPill_E2B" type="button" onclick="selectLogicFlowStream('E2B')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">E2B Cases</button>
             <button id="lfPill_LIT" type="button" onclick="selectLogicFlowStream('Literature')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Literature</button>
@@ -1714,7 +1714,7 @@ function isPmsStudyAllowed(studyId, rulesObj = state.rules) {
 }
 
 function getStreamDisplayName(sKey = getActiveStreamKey()) {
-  if (sKey === 'Vaccine') return 'Vaccine Spontaneous';
+  if (sKey === 'Vaccine') return 'Spontaneous Vaccine';
   if (sKey === 'E2B') return 'E2B Cases';
   return sKey || 'Clinical Trial';
 }
@@ -2155,7 +2155,7 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
       if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
     }
     // PMS Routing: Clinical Trial takes PMS matching CT study criteria (6-digit or CT PMS list);
-    // Vaccine Spontaneous takes the REMAINING (non-CT) PMS cases!
+    // Spontaneous Vaccine takes the REMAINING (non-CT) PMS cases!
     if (isPmsReportType(rt)) {
       const ctRules = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
       const isCtPms = st !== '' && isPmsStudyAllowed(st, ctRules);
@@ -3920,7 +3920,7 @@ function buildMermaidDiagram(stream) {
       H -- Yes --> CT
       H -- No --> I{"First Suspect Product?"}:::decision
       G -- "No (Spontaneous)" --> I
-      I -- "Vaccine (Country != ${vxExclCtry})" --> VX["Vaccine Spontaneous Tile"]:::vxNode
+      I -- "Vaccine (Country != ${vxExclCtry})" --> VX["Spontaneous Vaccine Tile"]:::vxNode
       I -- "Pharma / Non-GSK" --> SPMS["Spontaneous PMS Tile"]:::spmsNode
       ${commonStyles}`;
   }
@@ -4136,7 +4136,7 @@ async function renderMermaidFlowchart() {
   const s = logicFlowState.stream;
   if (cap) {
     cap.textContent = s === 'ALL'
-      ? 'High-level Yes/No routing across Clinical Trial, Vaccine Spontaneous, Spontaneous PMS, E2B Cases, and Literature.'
+      ? 'High-level Yes/No routing across Clinical Trial, Spontaneous Vaccine, Spontaneous PMS, E2B Cases, and Literature.'
       : `Live Yes/No decision tree for ${getStreamDisplayName(s)} (synced with your current Settings).`;
   }
   const def = buildMermaidDiagram(s);
@@ -4327,7 +4327,7 @@ function openRulesModal() {
       pill.textContent = 'E2B Cases';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-violet-50 text-violet-700 border border-violet-200/80';
     } else if (sKey === 'Vaccine') {
-      pill.textContent = 'Vaccine Spontaneous';
+      pill.textContent = 'Spontaneous Vaccine';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80';
     } else if (sKey === 'Literature') {
       pill.textContent = 'Literature';
@@ -6572,7 +6572,7 @@ function updateActiveStreamBadgeUI() {
   if (sKey === 'Vaccine') {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-600';
-    lbl.textContent = 'Vaccine Spontaneous';
+    lbl.textContent = 'Spontaneous Vaccine';
   } else if (sKey === 'E2B') {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-violet-600';
@@ -6648,19 +6648,19 @@ function renderLandingPage(el) {
             </div>
           </button>
 
-          <!-- Vaccine Spontaneous -->
+          <!-- Spontaneous Vaccine -->
           <button type="button" onclick="enterWorkspace('Vaccine')"
             class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-emerald-200/90 hover:border-emerald-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-            title="Open the Vaccine Spontaneous (Vx Sponta) Smart Case Allocation workspace">
+            title="Open the Spontaneous Vaccine (Vx Sponta) Smart Case Allocation workspace">
             <div class="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mb-4 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
               </svg>
             </div>
             <div class="mb-2">${vxBadge}</div>
-            <h3 class="text-base font-semibold text-slate-900">Vaccine Spontaneous</h3>
+            <h3 class="text-base font-semibold text-slate-900">Spontaneous Vaccine</h3>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-emerald-600 text-white text-xs font-semibold transition-colors">
-              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Vaccine Spontaneous'}</span>
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Spontaneous Vaccine'}</span>
               <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
           </button>
