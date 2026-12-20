@@ -490,6 +490,20 @@
             <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Study &amp; Protocol (Col R)</div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
+                <label class="block text-slate-600 font-medium mb-1">6-Digit Study Rule</label>
+                <select id="ruleSixDigitMode" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+                  <option value="pms_keep_ct">PMS: Keep 6-digit &amp; listed CT studies</option>
+                  <option value="exclude_ct_pms">PMS: Exclude 6-digit &amp; CT studies (keep rest)</option>
+                  <option value="exclude_all_6digit">Exclude all 6-digit &amp; CT PMS studies</option>
+                  <option value="include_only_6digit">Keep ONLY 6-digit &amp; listed studies (all types)</option>
+                  <option value="none">No 6-digit restriction</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-slate-600 font-medium mb-1">Included Study Names <span class="text-slate-400 font-normal">(Blank = all)</span></label>
+                <input id="ruleInclStudies" type="text" placeholder="Filter to specific study names (comma-separated)" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+              </div>
+              <div>
                 <label class="block text-slate-600 font-medium mb-1">Excluded Study Keywords / IDs</label>
                 <input id="ruleExclStudies" type="text" placeholder="e.g. 221734, 217270, PSP" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
               </div>
@@ -766,6 +780,8 @@ const DEFAULT_STREAM_RULES = {
     exclProductNames: [],
     priorityProductNames: [],
     clinicalClasses: ['Rx_CT Veeva', 'Vx_CT', 'Rx_CT Paper', 'Rx_CT RAVE', 'Rx_CT Inform', 'In-form paper', 'RXCT', 'VXCT'],
+    sixDigitStudyMode: 'pms_keep_ct',
+    inclStudies: [],
     exclStudies: ['PSP', 'Market Research', 'REMS', 'FACILITATED COLLECT', 'non-GSK'],
     pmsStudyIncludes: [...DEFAULT_PMS_STUDIES],
     inclCountries: [],
@@ -785,6 +801,8 @@ const DEFAULT_STREAM_RULES = {
     exclProductNames: [],
     priorityProductNames: ['Niraparib'],
     clinicalClasses: [],
+    sixDigitStudyMode: 'pms_keep_ct',
+    inclStudies: [],
     exclStudies: [],
     pmsStudyIncludes: [...DEFAULT_PMS_STUDIES],
     inclCountries: [],
@@ -804,6 +822,8 @@ const DEFAULT_STREAM_RULES = {
     exclProductNames: [],
     priorityProductNames: [],
     clinicalClasses: ['Vx_Spont'],
+    sixDigitStudyMode: 'exclude_ct_pms',
+    inclStudies: [],
     exclStudies: ['221734', '217270'],
     pmsStudyIncludes: [
       'Hepatitis B vaccine Non GSK (PMS)',
@@ -828,6 +848,8 @@ const DEFAULT_STREAM_RULES = {
     exclProductNames: [],
     priorityProductNames: [],
     clinicalClasses: ['Rx_Literature', 'Vx_Literature'],
+    sixDigitStudyMode: 'none',
+    inclStudies: [],
     exclStudies: [],
     pmsStudyIncludes: [],
     inclCountries: [],
@@ -847,6 +869,8 @@ const DEFAULT_STREAM_RULES = {
     exclProductNames: [],
     priorityProductNames: [],
     clinicalClasses: ['Rx_Spontaneous'],
+    sixDigitStudyMode: 'exclude_all_6digit',
+    inclStudies: [],
     exclStudies: [],
     pmsStudyIncludes: [],
     inclCountries: [],
@@ -1953,6 +1977,29 @@ function evalConfigurableProductAndCountry(c, r, checks) {
       rule: `${inclC.length ? `Include: ${inclC.join(', ')}` : 'All'}${exclC.length ? ` • Exclude: ${exclC.join(', ')}` : ''}`
     });
     if (!cPass && ok) { ok = false; reason = `2.7 Excluded Country: "${ctry || 'blank'}"`; }
+  }
+
+  // Configurable Included Study Names (Col R) — applies to ALL 5 tiles when configured
+  const stVal = String(c.studyId || '').trim();
+  const inclS = Array.isArray(r.inclStudies) ? r.inclStudies : [];
+  if (inclS.length) {
+    const stInclPass = stVal !== '' && matchesKeywordList(stVal, inclS);
+    checks.push({
+      step: '2.5c', field: 'Included Study Name (Col R)', value: stVal || '(blank)', pass: stInclPass,
+      rule: `Include only: ${inclS.join(', ')}`
+    });
+    if (!stInclPass && ok) { ok = false; reason = `2.5c Study Name not in included list: "${stVal || 'blank'}"`; }
+  }
+
+  // Configurable 6-Digit Study Mode override (when user selects 'include_only_6digit' or 'exclude_all_6digit' on any tile)
+  const mode = r.sixDigitStudyMode || 'none';
+  if (mode === 'include_only_6digit') {
+    const pass6 = isPmsStudyAllowed(stVal, r);
+    checks.push({ step: '2.5d', field: '6-Digit Study Rule (Col R)', value: stVal || '(blank)', pass: pass6, rule: 'Require 6-digit study or listed study text (all report types)' });
+    if (!pass6 && ok) { ok = false; reason = `2.5d Study does not match 6-digit / listed rule: "${stVal || 'blank'}"`; }
+  } else if (mode === 'exclude_all_6digit' && /^\d{6}/.test(stVal)) {
+    checks.push({ step: '2.5d', field: '6-Digit Study Rule (Col R)', value: stVal, pass: false, rule: 'Exclude all 6-digit CT studies' });
+    if (ok) { ok = false; reason = `2.5d Excluded 6-digit study: "${stVal}"`; }
   }
 
   return { ok, reason };
@@ -4205,6 +4252,8 @@ function openRulesModal() {
   document.getElementById('ruleExclProductNames').value = (r.exclProductNames || []).join(', ');
   document.getElementById('rulePriorityProductNames').value = (r.priorityProductNames || []).join(', ');
   document.getElementById('ruleClinicalClass').value = (r.clinicalClasses || []).join(', ');
+  if (document.getElementById('ruleSixDigitMode')) document.getElementById('ruleSixDigitMode').value = r.sixDigitStudyMode || 'none';
+  if (document.getElementById('ruleInclStudies')) document.getElementById('ruleInclStudies').value = (r.inclStudies || []).join(', ');
   document.getElementById('ruleExclStudies').value = (r.exclStudies || []).join(', ');
   document.getElementById('rulePmsStudyIncludes').value = (r.pmsStudyIncludes || []).join(', ');
   document.getElementById('ruleAllowE2B').value = (r.allowE2BRefs || []).join(', ');
@@ -4269,6 +4318,8 @@ function saveRulesAndApply() {
     exclProductNames: splitCsv('ruleExclProductNames'),
     priorityProductNames: splitCsv('rulePriorityProductNames'),
     clinicalClasses: splitCsv('ruleClinicalClass'),
+    sixDigitStudyMode: document.getElementById('ruleSixDigitMode')?.value || 'none',
+    inclStudies: splitCsv('ruleInclStudies'),
     exclStudies: splitCsv('ruleExclStudies'),
     pmsStudyIncludes: splitCsv('rulePmsStudyIncludes'),
     inclCountries: splitCsv('ruleInclCountries'),
