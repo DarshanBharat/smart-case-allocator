@@ -2340,8 +2340,8 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
     const check1 = isSpontOrPms && hasViivFlag && notCtStudy && isInternalOrBlankE2B;
     // Check 2: E2B Autoloaded Follow-Up on ViiV Spontaneous (E2B HA/LP + ViiV=Yes + Rx_Spontaneous)
     const check2 = isE2BHaLp && hasViivFlag && isRxSpont;
-    // Check 3: Miscoded ViiV Safety Net (Col AH = No + Col S/T matches configurable ViiV Product List + non-6-digit)
-    const check3 = !c.viivSuspectFlag && prodMatchViivList && notCtStudy;
+    // Check 3: Miscoded ViiV Safety Net (PMS/Spont + Col AH = No + Col S/T matches configurable ViiV Product List + non-6-digit)
+    const check3 = isSpontOrPms && !c.viivSuspectFlag && prodMatchViivList && notCtStudy;
 
     const matchedPass = check1 || check2 || check3;
     const matchedLabel = check1 ? 'Check 1 (ViiV Spont)' : (check2 ? 'Check 2 (E2B FU + Rx_Spont)' : (check3 ? 'Check 3 (ViiV Product List)' : 'None'));
