@@ -1555,13 +1555,27 @@ function isPmsStudyAllowed(studyId, rulesObj = state.rules) {
   return extra.some(kw => kw && sLow.includes(String(kw).trim().toLowerCase()));
 }
 
+function getStreamDisplayName(sKey = getActiveStreamKey()) {
+  if (sKey === 'Vaccine') return 'Vaccine Spontaneous';
+  if (sKey === 'E2B') return 'E2B Cases';
+  return sKey || 'Clinical Trial';
+}
+
 function isTrackerScopeCase(reportType, studyId) {
   const rt = String(reportType || '').trim();
+  const sKey = getActiveStreamKey();
   const allowedRts = (state.rules && Array.isArray(state.rules.reportTypes) && state.rules.reportTypes.length)
     ? state.rules.reportTypes.map(x => String(x || '').trim().toLowerCase())
     : [];
   if (allowedRts.length && !allowedRts.includes(rt.toLowerCase())) return false;
-  if (isPmsReportType(rt)) return isPmsStudyAllowed(studyId, state.rules);
+  if (isPmsReportType(rt)) {
+    if (sKey === 'Vaccine') {
+      const ctRules = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
+      const st = String(studyId || '').trim();
+      return !(st !== '' && isPmsStudyAllowed(st, ctRules));
+    }
+    return isPmsStudyAllowed(studyId, state.rules);
+  }
   return true;
 }
 
@@ -3595,7 +3609,7 @@ function resetDefaultRules() {
   state.targets['Data Entry'] = { target450: 6.43, target480: 6.86, aht: 70 };
   state.targets['QC'] = { target450: 13.0, target480: 14.0, aht: 34 };
   openRulesModal();
-  showToast(`Restored ${sKey} default settings & timings.`, 'slate');
+  showToast(`Restored ${getStreamDisplayName(sKey)} default settings & timings.`, 'slate');
 }
 function saveRulesAndApply() {
   const splitCsv = id => (document.getElementById(id)?.value || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -3650,7 +3664,7 @@ function saveRulesAndApply() {
   closeRulesModal();
   saveSession();
   if (hasMaster() || hasWorklist()) runAssignmentEngine();
-  showToast(`Saved ${sKey} settings`, 'emerald');
+  showToast(`Saved ${getStreamDisplayName(sKey)} settings`, 'emerald');
 }
 
 // ----------------------------------------------------------------------------
@@ -3832,7 +3846,7 @@ function confirmOverride() {
     closeOverrideModal();
     runAssignmentEngine();
     if (state.drawerCaseId === caseId) openCaseDrawer(caseId);
-    showToast(`Transferred ${caseId} → ${targetTeam}`, 'emerald');
+    showToast(`Transferred ${caseId} → ${getStreamDisplayName(targetTeam)}`, 'emerald');
     return;
   }
 
@@ -5819,9 +5833,9 @@ function renderLandingPage(el) {
               </svg>
             </div>
             <div class="mb-2">${vxBadge}</div>
-            <h3 class="text-base font-semibold text-slate-900">Vaccine</h3>
+            <h3 class="text-base font-semibold text-slate-900">Vaccine Spontaneous</h3>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-emerald-600 text-white text-xs font-semibold transition-colors">
-              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Vaccine'}</span>
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Vaccine Spontaneous'}</span>
               <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
           </button>
