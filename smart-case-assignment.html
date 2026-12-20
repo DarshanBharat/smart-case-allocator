@@ -69,9 +69,9 @@
             </button>
             <div id="activeStreamBadge" class="hidden items-center gap-1.5 shrink-0">
               <span class="text-slate-300">/</span>
-              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">
-                <span class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-                <span>Clinical Trial</span>
+              <span id="activeStreamPill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">
+                <span id="activeStreamDot" class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                <span id="activeStreamLabel">Clinical Trial</span>
               </span>
               <button onclick="returnToLanding()" class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-600 transition" title="Go back to Clinical Trial / Vaccine / E2B landing page">
                 <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
@@ -332,41 +332,100 @@
               <option value="performance">Performance-Weighted — More completed cases = more new cases (follows certification hierarchy)</option>
             </select>
           </div>
+          <!-- E2B Proportional P1/P2/P3 Mix Balancing -->
+          <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="font-medium text-slate-800">Proportional Priority Mix per Associate (E2B)</div>
+                <div class="text-[10.5px] text-slate-500">Balances each associate's allocation by P1/P2 percentage caps (default 30% P1, 30% P2, 40% P3 for E2B; off for Clinical Trial &amp; Vaccine).</div>
+              </div>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer shrink-0">
+                <input id="cfgPropMixEnabled" type="checkbox" onchange="togglePropMixUI()" class="rounded border-slate-300">
+                <span class="font-medium text-slate-700">Enable</span>
+              </label>
+            </div>
+            <div id="propMixInputsBox" class="hidden grid grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-[11px] text-slate-600 mb-1">Max P1 %</label>
+                <input id="cfgP1MaxPct" type="number" min="5" max="100" step="5" oninput="updatePropMixPreview()" class="w-full border border-slate-200 rounded px-2 py-1 bg-white tabular-nums">
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-600 mb-1">Max P2 %</label>
+                <input id="cfgP2MaxPct" type="number" min="5" max="100" step="5" oninput="updatePropMixPreview()" class="w-full border border-slate-200 rounded px-2 py-1 bg-white tabular-nums">
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-600 mb-1">P3 Remainder</label>
+                <div id="cfgP3RemPreview" class="px-2.5 py-1 rounded bg-white border border-slate-200 text-slate-700 font-semibold tabular-nums">40%</div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Section C: Editable Step 2.1 - 2.6 Filters -->
         <div class="space-y-3 pt-4 border-t border-slate-100">
           <div class="flex items-center justify-between">
-            <div class="font-semibold text-slate-900">Step 2.1 – 2.6 Scope Filter Rules (comma-separated)</div>
+            <div class="font-semibold text-slate-900">Scope Filter Rules — <span id="rulesStreamName" class="text-slate-600">Clinical Trial</span> (comma-separated)</div>
             <button onclick="resetDefaultRules()" class="text-[11px] text-slate-500 hover:text-slate-900 underline" title="Restore all screening filters, capacity targets, and priority settings to defaults">Reset defaults</button>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="block text-slate-600 mb-1">2.1 Included Report Types</label>
+              <label class="block text-slate-600 mb-1">2.1 Included Report Types (Col Q, blank = all)</label>
               <input id="ruleReportTypes" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
             <div>
-              <label class="block text-slate-600 mb-1">2.2 Excluded Product Keywords</label>
+              <label class="block text-slate-600 mb-1">2.2a Included Product Groups (Col U, blank = all)</label>
+              <input id="ruleInclProducts" type="text" placeholder="e.g. Vaccine, Pharma, Non-GSK" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">2.2b Excluded Product Keywords (Col U)</label>
               <input id="ruleExclProducts" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
             <div>
-              <label class="block text-slate-600 mb-1">2.3 Included Clinical Classifications (blank always allowed)</label>
+              <label class="block text-slate-600 mb-1">2.2c Product Names Included (Col S — Configurable)</label>
+              <input id="ruleInclProductNames" type="text" placeholder="Blank = all products" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">2.2d Product Names Excluded (Col S — Configurable)</label>
+              <input id="ruleExclProductNames" type="text" placeholder="e.g. product keywords to exclude" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">2.2e Priority Product Names (Col S — e.g. Niraparib)</label>
+              <input id="rulePriorityProductNames" type="text" placeholder="e.g. Niraparib" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">2.3 Included Case Classifications (Col AU, blank allowed)</label>
               <input id="ruleClinicalClass" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
             <div>
-              <label class="block text-slate-600 mb-1">2.5 Excluded Study / Program Keywords</label>
+              <label class="block text-slate-600 mb-1">2.5 Excluded Study / Program Keywords (Col R)</label>
               <input id="ruleExclStudies" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
             <div>
-              <label class="block text-slate-600 mb-1">2.5b PMS Study Filter (Col R) — Extra Included Text</label>
+              <label class="block text-slate-600 mb-1">2.5b 6-Digit &amp; PMS Study Filter (Col R) — Extra Included Text</label>
               <input id="rulePmsStudyIncludes" type="text" placeholder="e.g. PROTO-, GSK- (6-digit studies always included)" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
-              <div class="text-[10px] text-slate-400 mt-0.5">PMS only: includes cases where Col R starts with 6 digits OR contains any text above.</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">Includes cases where Col R starts with 6 digits OR contains any text above.</div>
             </div>
             <div>
               <label class="block text-slate-600 mb-1">2.6 Allowed E2B Partner Exceptions (e.g. Hansoh)</label>
               <input id="ruleAllowE2B" type="text" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
             </div>
             <div>
+              <label class="block text-slate-600 mb-1">Countries Included (Col D — Configurable, blank = all)</label>
+              <input id="ruleInclCountries" type="text" placeholder="Blank = all countries" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">Countries Excluded (Col D — Configurable)</label>
+              <input id="ruleExclCountries" type="text" placeholder="e.g. Japan" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">E2B Partner Types Included (Col AL/AM)</label>
+              <input id="ruleInclE2B" type="text" placeholder="e.g. E2B Health Authority, E2B Licensed Partner, E2B Other" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div>
+              <label class="block text-slate-600 mb-1">E2B Partner Types Excluded (Col AL/AM)</label>
+              <input id="ruleExclE2B" type="text" placeholder="e.g. E2B Internal Partner" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5">
+            </div>
+            <div class="sm:col-span-2">
               <label class="block text-slate-600 mb-1">DE Time / Case (min) &amp; QC Time / Case (min)</label>
               <div class="grid grid-cols-2 gap-2">
                 <div class="flex items-center gap-1.5 border border-slate-200 rounded-lg px-2.5 py-1 bg-white">
@@ -555,36 +614,103 @@ function getTodayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const DEFAULT_RULES = {
-  weightedMode: false, // Simple 1.0 per case by default
-  weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
-  reportTypes: ['Clinical Trial', 'Clinical Trial EDC', 'PMS'],
-  exclProducts: ['ViiV'],
-  clinicalClasses: ['Rx_CT Veeva', 'Vx_CT', 'Rx_CT Paper', 'Rx_CT RAVE', 'Rx_CT Inform', 'In-form paper', 'RXCT', 'VXCT'],
-  exclStudies: ['PSP', 'Market Research', 'REMS', 'FACILITATED COLLECT', 'non-GSK'],
-  pmsStudyIncludes: [
-    '220718_Global MAP',
-    'DIETNP',
-    'HGS1006-C1115',
-    'HS0010',
-    'PMS-Belimumab 205646 Brazil',
-    'PMS-Belimumab HGS1006-C1074 Brazil',
-    'PMS-Belimumab HGS1006-C1112 Brazil',
-    'PMS-Belimumab HGS1006-C1113 Brazil',
-    'PMS-Belimumab HGS1006-C1115 Brazil',
-    'PMS-Belimumab HGS1006-C1121 Brazil'
-  ],
-  allowE2BRefs: ['Hansoh']
+const DEFAULT_PMS_STUDIES = [
+  '220718_Global MAP',
+  'DIETNP',
+  'HGS1006-C1115',
+  'HS0010',
+  'PMS-Belimumab 205646 Brazil',
+  'PMS-Belimumab HGS1006-C1074 Brazil',
+  'PMS-Belimumab HGS1006-C1112 Brazil',
+  'PMS-Belimumab HGS1006-C1113 Brazil',
+  'PMS-Belimumab HGS1006-C1115 Brazil',
+  'PMS-Belimumab HGS1006-C1121 Brazil'
+];
+
+const DEFAULT_STREAM_RULES = {
+  'Clinical Trial': {
+    weightedMode: false,
+    weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
+    reportTypes: ['Clinical Trial', 'Clinical Trial EDC', 'PMS'],
+    inclProducts: [],
+    exclProducts: ['ViiV'],
+    inclProductNames: [],
+    exclProductNames: [],
+    priorityProductNames: [],
+    clinicalClasses: ['Rx_CT Veeva', 'Vx_CT', 'Rx_CT Paper', 'Rx_CT RAVE', 'Rx_CT Inform', 'In-form paper', 'RXCT', 'VXCT'],
+    exclStudies: ['PSP', 'Market Research', 'REMS', 'FACILITATED COLLECT', 'non-GSK'],
+    pmsStudyIncludes: [...DEFAULT_PMS_STUDIES],
+    inclCountries: [],
+    exclCountries: [],
+    inclE2BPartners: [],
+    exclE2BPartners: ['E2B Health Authority', 'E2B Licensed Partner'],
+    allowE2BRefs: ['Hansoh'],
+    proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
+  },
+  'E2B': {
+    weightedMode: false,
+    weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
+    reportTypes: [],
+    inclProducts: ['Non-GSK', 'Pharma', 'Vaccine'],
+    exclProducts: ['ViiV'],
+    inclProductNames: [],
+    exclProductNames: [],
+    priorityProductNames: ['Niraparib'],
+    clinicalClasses: [],
+    exclStudies: [],
+    pmsStudyIncludes: [...DEFAULT_PMS_STUDIES],
+    inclCountries: [],
+    exclCountries: [],
+    inclE2BPartners: ['E2B Health Authority', 'E2B Licensed Partner', 'E2B Other'],
+    exclE2BPartners: ['E2B Internal Partner'],
+    allowE2BRefs: [],
+    proportionalMix: { enabled: true, p1MaxPct: 30, p2MaxPct: 30 }
+  },
+  'Vaccine': {
+    weightedMode: false,
+    weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
+    reportTypes: ['PMS', 'Spontaneous'],
+    inclProducts: ['Vaccine'],
+    exclProducts: ['Pharma', 'ViiV'],
+    inclProductNames: [],
+    exclProductNames: [],
+    priorityProductNames: [],
+    clinicalClasses: ['Vx_Spont'],
+    exclStudies: ['221734', '217270'],
+    pmsStudyIncludes: [
+      'Hepatitis B vaccine Non GSK (PMS)',
+      'Menjugate Non-GSK',
+      'PSP', 'MR', 'SL',
+      ...DEFAULT_PMS_STUDIES
+    ],
+    inclCountries: [],
+    exclCountries: ['Japan'],
+    inclE2BPartners: ['E2B Internal Partner', 'E2B Other', 'E2B Licensed Partner'],
+    exclE2BPartners: ['E2B Health Authority'],
+    allowE2BRefs: [],
+    proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
+  }
 };
+
+const DEFAULT_RULES = DEFAULT_STREAM_RULES['Clinical Trial'];
+
+function cloneDefaultStreamRules() {
+  return JSON.parse(JSON.stringify(DEFAULT_STREAM_RULES));
+}
+function getActiveStreamKey() {
+  return (state.activeStream && DEFAULT_STREAM_RULES[state.activeStream]) ? state.activeStream : 'Clinical Trial';
+}
 
 const WORKLIST_FIELDS = [
   { key: 'caseId', label: 'Case ID *', synonyms: ['case number', 'case id', 'argus case id', 'case_id', 'safety report id'], wideIdx: 0 },
+  { key: 'country', label: 'Country (Col D)', synonyms: ['country', 'country of incidence', 'primary source country', 'reporter country'], wideIdx: 3 },
   { key: 'reportType', label: 'Report Type (Col Q)', synonyms: ['report type', 'report_type'], wideIdx: 16 },
-  { key: 'product', label: 'First Suspect Product (Col U)', synonyms: ['first suspect product', 'first suspect product group', 'suspect product', 'product name', 'product', 'primary suspect product'], wideIdx: 20 },
+  { key: 'productName', label: 'Product Name (Col S)', synonyms: ['product name', 'suspect product name', 'drug name', 'first suspect product name'], wideIdx: 18 },
+  { key: 'product', label: 'First Suspect Product (Col U)', synonyms: ['first suspect product', 'first suspect product group', 'suspect product', 'product', 'primary suspect product'], wideIdx: 20 },
   { key: 'clinicalClass', label: 'Clinical Class (Col AU)', synonyms: ['clinical case type classification', 'case type classification', 'clinical class'], wideIdx: 46 },
   { key: 'workflowState', label: 'Workflow State (Col X)', synonyms: ['state name', 'workflow state name', 'workflow state', 'workflow'], wideIdx: 23 },
   { key: 'studyId', label: 'Study / Protocol ID (Col R)', synonyms: ['study/protocol id', 'study number', 'study id', 'protocol id', 'protocol number', 'protocol'], wideIdx: 17 },
-  { key: 'e2bPartner', label: 'E2B Partner Type (Col AM)', synonyms: ['e2b partner type', 'e2b partner'], wideIdx: 38 },
+  { key: 'e2bPartner', label: 'E2B Partner Type (Col AL/AM)', synonyms: ['e2b partner type', 'e2b partner'], wideIdx: 38 },
   { key: 'e2bCompanyRef', label: 'E2B Company Ref (Col AO)', synonyms: ['e2b company number ref', 'company number ref', 'e2b ref'], wideIdx: 40 },
   { key: 'awareDate', label: 'Aware Date (Col G)', synonyms: ['aware date', 'gsk aware date', 'received date'], wideIdx: 6 },
   { key: 'regDueDate', label: 'Reg/LP/CRO Due Date (Col AW)', synonyms: ['regulatory due date derived', 'reg/lp/cro due date', 'regulatory due date', 'reg due date', 'due date'], wideIdx: 48 },
@@ -691,7 +817,8 @@ const state = {
   rawWorklistSheetName: '',
   worklistHeaders: [],
   worklistMapping: {},
-  rules: JSON.parse(JSON.stringify(DEFAULT_RULES)),
+  streamRules: cloneDefaultStreamRules(),
+  rules: JSON.parse(JSON.stringify(DEFAULT_STREAM_RULES['Clinical Trial'])),
   targets: {
     'Data Entry': { target450: 6.43, target480: 6.86, aht: 70 },
     'QC': { target450: 13.0, target480: 14.0, aht: 34 }
@@ -794,7 +921,10 @@ function saveSession() {
     if (el) el.textContent = 'Session: Empty';
     return;
   }
+  const activeStreamKey = getActiveStreamKey();
+  state.streamRules[activeStreamKey] = state.rules;
   const payload = {
+    activeStream: activeStreamKey,
     masterFileName: state.masterFileName,
     worklistFileName: state.worklistFileName,
     worklistHeaders: state.worklistHeaders || [],
@@ -806,6 +936,7 @@ function saveSession() {
     allocationMode: state.allocationMode,
     activeView: state.activeView,
     targets: state.targets,
+    streamRules: state.streamRules,
     rules: state.rules,
     associates: state.associates,
     rawCases: state.rawCases,
@@ -846,15 +977,30 @@ async function restoreSession() {
     state.allocationMode = p.allocationMode || 'equal';
     if (p.activeView) state.activeView = p.activeView;
     if (p.targets) state.targets = p.targets;
-    if (p.rules) {
-      state.rules = { ...JSON.parse(JSON.stringify(DEFAULT_RULES)), ...p.rules };
-      if (!Array.isArray(state.rules.pmsStudyIncludes) || !state.rules.pmsStudyIncludes.length) {
-        state.rules.pmsStudyIncludes = [...DEFAULT_RULES.pmsStudyIncludes];
+    if (p.activeStream && DEFAULT_STREAM_RULES[p.activeStream]) state.activeStream = p.activeStream;
+    const defStreams = cloneDefaultStreamRules();
+    if (p.streamRules) {
+      Object.keys(defStreams).forEach(k => {
+        if (p.streamRules[k]) {
+          defStreams[k] = {
+            ...defStreams[k],
+            ...p.streamRules[k],
+            weights: { ...defStreams[k].weights, ...(p.streamRules[k].weights || {}) },
+            proportionalMix: { ...defStreams[k].proportionalMix, ...(p.streamRules[k].proportionalMix || {}) }
+          };
+        }
+      });
+    } else if (p.rules) {
+      defStreams['Clinical Trial'] = { ...defStreams['Clinical Trial'], ...p.rules };
+      if (!Array.isArray(defStreams['Clinical Trial'].pmsStudyIncludes) || !defStreams['Clinical Trial'].pmsStudyIncludes.length) {
+        defStreams['Clinical Trial'].pmsStudyIncludes = [...DEFAULT_PMS_STUDIES];
       }
-      if (p.rules.pmsStudyIncludes === undefined && Array.isArray(state.rules.reportTypes) && !state.rules.reportTypes.some(x => /^pms$/i.test(String(x || '').trim()))) {
-        state.rules.reportTypes.push('PMS');
+      if (p.rules.pmsStudyIncludes === undefined && Array.isArray(defStreams['Clinical Trial'].reportTypes) && !defStreams['Clinical Trial'].reportTypes.some(x => /^pms$/i.test(String(x || '').trim()))) {
+        defStreams['Clinical Trial'].reportTypes.push('PMS');
       }
     }
+    state.streamRules = defStreams;
+    state.rules = state.streamRules[getActiveStreamKey()];
     state.associates = p.associates || [];
     state.rawCases = p.rawCases || [];
     state.dedicatedRules = p.dedicatedRules || [];
@@ -1109,7 +1255,8 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const serNorm = rawSer.toLowerCase();
     const seriousness = serNorm === 'yes' ? 'Serious' : serNorm === 'no' ? 'Non-Serious' : rawSer;
     const prodGroup = cleanStr(get(r, 'product'));
-    const prodName = prodNameIdx >= 0 ? cleanStr(r[prodNameIdx]) : '';
+    const prodName = cleanStr(get(r, 'productName')) || (prodNameIdx >= 0 ? cleanStr(r[prodNameIdx]) : '');
+    const countryVal = cleanStr(get(r, 'country'));
     const viivFlag = (viivColIdx >= 0 && toBool(r[viivColIdx])) || prodGroup.toLowerCase().includes('viiv');
     const regDueDate = excelSerialToISO(get(r, 'regDueDate')) || (dueSoonIdx >= 0 ? excelSerialToISO(r[dueSoonIdx]) : '');
     const fatalFlag = toBool(get(r, 'fatal')) || (serTypeIdx >= 0 && String(r[serTypeIdx] || '').toLowerCase().includes('fatal'));
@@ -1118,8 +1265,10 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const commentPrevState = extractPrevStateFromComment(commentTxt, wfStateVal);
     const caseObj = {
       caseId,
+      country: countryVal,
       reportType: cleanStr(get(r, 'reportType')),
       product: prodName && prodGroup && prodName !== prodGroup ? `${prodName} (${prodGroup})` : (prodName || prodGroup),
+      productName: prodName,
       productGroup: prodGroup,
       viivFlag,
       clinicalClass: cleanStr(get(r, 'clinicalClass')),
@@ -1148,11 +1297,13 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       rawRowObj: null,
       history: []
     };
-    // Only keep full 52-column rawRowObj for team-scope / tracked cases (not excluded Spontaneous/ViiV/Intake/Invalid rows)
+    // Keep full 52-column rawRowObj for cases in scope for ANY active stream (CT, E2B, Vaccine) or tracked cases
     const mappedCheck = mapArgusState(wfStateVal);
     const keepRaw = !!state.masterTracker[caseId] || (
       mappedCheck.stateMapping !== 'Intake' && mappedCheck.stateMapping !== 'Invalid' &&
-      evaluateStep2Filters(caseObj, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass)
+      Object.keys(DEFAULT_STREAM_RULES).some(sKey =>
+        evaluateStep2Filters(caseObj, 'Data Entry', sKey).checks.filter(ch => ch.step !== '2.4' && ch.step !== '3.5').every(ch => ch.pass)
+      )
     );
     if (keepRaw) {
       const rawRowObj = {};
@@ -1328,11 +1479,11 @@ function isPmsReportType(reportType) {
   return /^pms$/i.test(String(reportType || '').trim());
 }
 
-function isPmsStudyAllowed(studyId) {
+function isPmsStudyAllowed(studyId, rulesObj = state.rules) {
   const s = String(studyId || '').trim();
   if (!s) return false;
   if (/^\d{6}/.test(s)) return true;
-  const extra = (state.rules && Array.isArray(state.rules.pmsStudyIncludes)) ? state.rules.pmsStudyIncludes : [];
+  const extra = (rulesObj && Array.isArray(rulesObj.pmsStudyIncludes)) ? rulesObj.pmsStudyIncludes : [];
   const sLow = s.toLowerCase();
   return extra.some(kw => kw && sLow.includes(String(kw).trim().toLowerCase()));
 }
@@ -1341,9 +1492,9 @@ function isTrackerScopeCase(reportType, studyId) {
   const rt = String(reportType || '').trim();
   const allowedRts = (state.rules && Array.isArray(state.rules.reportTypes) && state.rules.reportTypes.length)
     ? state.rules.reportTypes.map(x => String(x || '').trim().toLowerCase())
-    : ['clinical trial', 'clinical trial edc', 'pms'];
-  if (!allowedRts.includes(rt.toLowerCase())) return false;
-  if (isPmsReportType(rt)) return isPmsStudyAllowed(studyId);
+    : [];
+  if (allowedRts.length && !allowedRts.includes(rt.toLowerCase())) return false;
+  if (isPmsReportType(rt)) return isPmsStudyAllowed(studyId, state.rules);
   return true;
 }
 
@@ -1586,18 +1737,209 @@ function getEffectiveCaseLoadForAssoc(c, assoc, caseWf) {
   return Number((baseWeight * (caseAht / assocAht)).toFixed(2));
 }
 
-function evaluateStep2Filters(c, targetWorkflow) {
+function matchesKeywordList(val, list) {
+  const v = String(val || '').trim().toLowerCase();
+  if (!v || !Array.isArray(list) || !list.length) return false;
+  return list.some(kw => kw && v.includes(String(kw).trim().toLowerCase()));
+}
+
+function evalConfigurableProductAndCountry(c, r, checks) {
+  let ok = true, reason = '';
+
+  const pn = String(c.productName || '').trim();
+  const fullProd = String(c.product || '').trim();
+  const inclPN = Array.isArray(r.inclProductNames) ? r.inclProductNames : [];
+  const exclPN = Array.isArray(r.exclProductNames) ? r.exclProductNames : [];
+  if (inclPN.length || exclPN.length) {
+    const pnInclPass = !inclPN.length || matchesKeywordList(pn, inclPN) || matchesKeywordList(fullProd, inclPN);
+    const pnExclPass = !exclPN.length || (!matchesKeywordList(pn, exclPN) && !matchesKeywordList(fullProd, exclPN));
+    const pnPass = pnInclPass && pnExclPass;
+    checks.push({
+      step: '2.2c', field: 'Product Name (Col S)', value: pn || fullProd || '(blank)', pass: pnPass,
+      rule: `${inclPN.length ? `Include: ${inclPN.join(', ')}` : 'All'}${exclPN.length ? ` • Exclude: ${exclPN.join(', ')}` : ''}`
+    });
+    if (!pnPass && ok) { ok = false; reason = `2.2c Excluded Product Name: "${pn || fullProd || 'blank'}"`; }
+  }
+
+  const ctry = String(c.country || '').trim();
+  const inclC = Array.isArray(r.inclCountries) ? r.inclCountries : [];
+  const exclC = Array.isArray(r.exclCountries) ? r.exclCountries : [];
+  if (inclC.length || exclC.length) {
+    const cInclPass = !inclC.length || (ctry !== '' && matchesKeywordList(ctry, inclC));
+    const cExclPass = !exclC.length || !matchesKeywordList(ctry, exclC);
+    const cPass = cInclPass && cExclPass;
+    checks.push({
+      step: '2.7', field: 'Country (Col D)', value: ctry || '(blank)', pass: cPass,
+      rule: `${inclC.length ? `Include: ${inclC.join(', ')}` : 'All'}${exclC.length ? ` • Exclude: ${exclC.join(', ')}` : ''}`
+    });
+    if (!cPass && ok) { ok = false; reason = `2.7 Excluded Country: "${ctry || 'blank'}"`; }
+  }
+
+  return { ok, reason };
+}
+
+function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey()) {
   const checks = [];
   let inScope = true, firstExclusionReason = '';
-  const r = state.rules;
+  const r = streamKey === getActiveStreamKey()
+    ? state.rules
+    : (state.streamRules[streamKey] || DEFAULT_STREAM_RULES[streamKey] || DEFAULT_RULES);
 
+  // ------------------------------------------------------------------------
+  // STREAM: E2B CASES
+  // ------------------------------------------------------------------------
+  if (streamKey === 'E2B') {
+    const e2b = (c.e2bPartner || '').trim();
+    const inclE2B = Array.isArray(r.inclE2BPartners) ? r.inclE2BPartners : [];
+    const exclE2B = Array.isArray(r.exclE2BPartners) ? r.exclE2BPartners : [];
+    const e2bExcl = exclE2B.length > 0 && matchesKeywordList(e2b, exclE2B);
+    const e2bIncl = !inclE2B.length || matchesKeywordList(e2b, inclE2B);
+    const e2bPass = !e2bExcl && e2bIncl;
+    checks.push({ step: '2.1', field: 'E2B Partner Type (Col AL/AM)', value: e2b || '(blank)', pass: e2bPass, rule: `Include: ${inclE2B.join(', ') || 'Any'}${exclE2B.length ? ` • Exclude: ${exclE2B.join(', ')}` : ''}` });
+    if (!e2bPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded E2B Partner Type: "${e2b || 'blank'}"`; }
+
+    const rt = (c.reportType || '').trim();
+    if (Array.isArray(r.reportTypes) && r.reportTypes.length) {
+      const rtPass = r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
+      checks.push({ step: '2.1b', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
+      if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1b Excluded Report Type: "${rt || 'blank'}"`; }
+    }
+
+    const prod = (c.productGroup || c.product || '').trim();
+    const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
+    const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
+    const prodExcl = c.viivFlag || (exclP.length > 0 && matchesKeywordList(prod, exclP));
+    const prodIncl = !inclP.length || prod === '' || matchesKeywordList(prod, inclP);
+    const prodPass = !prodExcl && prodIncl;
+    checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank)', pass: prodPass, rule: `Include: ${inclP.join(', ') || 'All'}, blank • Exclude: ${exclP.join(', ') || 'ViiV'}` });
+    if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod || 'ViiV'}"`; }
+
+    if (Array.isArray(r.clinicalClasses) && r.clinicalClasses.length) {
+      const cc = (c.clinicalClass || '').trim();
+      const ccNorm = cc.toLowerCase().replace(/_/g, ' ');
+      const ccPass = cc === '' || r.clinicalClasses.some(x => { const xn = x.toLowerCase().replace(/_/g, ' '); return ccNorm === xn || ccNorm.includes(xn); });
+      checks.push({ step: '2.3', field: 'Case Classification (Col AU)', value: cc || '(blank)', pass: ccPass, rule: `Include: ${r.clinicalClasses.join(', ')}, blank` });
+      if (!ccPass && inScope) { inScope = false; firstExclusionReason = `2.3 Excluded Classification: "${cc}"`; }
+    }
+
+    const mappedSt = mapArgusState(c.workflowState);
+    const wfPass = mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
+    checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
+    if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
+
+    const st = (c.studyId || '').trim();
+    if (Array.isArray(r.exclStudies) && r.exclStudies.length) {
+      const stPass = !r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
+      checks.push({ step: '2.5', field: 'Study / Protocol ID (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
+      if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
+    }
+    if (isPmsReportType(rt)) {
+      const pmsExtra = Array.isArray(r.pmsStudyIncludes) ? r.pmsStudyIncludes : [];
+      const pmsStPass = isPmsStudyAllowed(st, r);
+      checks.push({ step: '2.5b', field: 'PMS Study Number (Col R)', value: st || '(blank)', pass: pmsStPass, rule: `Starts with 6 digits${pmsExtra.length ? ` OR contains: ${pmsExtra.join(', ')}` : ''}` });
+      if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b PMS Study Number (Col R) excluded: "${st || 'blank'}"`; }
+    }
+
+    const pc = evalConfigurableProductAndCountry(c, r, checks);
+    if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
+
+    return { inScope, checks, firstExclusionReason };
+  }
+
+  // ------------------------------------------------------------------------
+  // STREAM: VACCINE SPONTANEOUS (2-Branch UNION)
+  // ------------------------------------------------------------------------
+  if (streamKey === 'Vaccine') {
+    const e2b = (c.e2bPartner || '').trim();
+    const cc = (c.clinicalClass || '').trim();
+    const rt = (c.reportType || '').trim();
+    const st = (c.studyId || '').trim();
+    const wfLow = (c.workflowState || '').trim().toLowerCase();
+    const isHealthAuth = /health\s*authority/i.test(e2b);
+    const isVxSpontClass = cc.toLowerCase() === 'vx_spont';
+    const vxStateBlocked = wfLow.includes('invalid case qc') || wfLow.includes('indsr medical rev');
+    const mappedSt = mapArgusState(c.workflowState);
+    const wfPass = !vxStateBlocked && mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
+
+    // Branch A (Step 3.1): E2B Health Authority Case + Case Type = Vx_Spont
+    if (isHealthAuth && isVxSpontClass) {
+      checks.push({ step: '3.1', field: 'Branch A: E2B HA + Vx_Spont', value: `${e2b} / ${cc}`, pass: true, rule: 'Include E2B Health Authority with Vx_Spont' });
+      checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
+      if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
+
+      if (Array.isArray(r.exclStudies) && r.exclStudies.length) {
+        const stPass = !r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
+        checks.push({ step: '2.5', field: 'Study / Protocol ID (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
+        if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
+      }
+      if (isPmsReportType(rt)) {
+        const pmsExtra = Array.isArray(r.pmsStudyIncludes) ? r.pmsStudyIncludes : [];
+        const pmsStPass = isPmsStudyAllowed(st, r);
+        checks.push({ step: '2.5b', field: 'PMS Study Number (Col R)', value: st || '(blank)', pass: pmsStPass, rule: `Starts with 6 digits${pmsExtra.length ? ` OR contains: ${pmsExtra.join(', ')}` : ''}` });
+        if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b PMS Study Number (Col R) excluded: "${st || 'blank'}"`; }
+      }
+      const pc = evalConfigurableProductAndCountry(c, r, checks);
+      if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
+      return { inScope, checks, firstExclusionReason };
+    }
+
+    // Branch B (Steps 3.2 - 3.9): Main Vaccine Spontaneous Pool
+    const inclE2B = Array.isArray(r.inclE2BPartners) ? r.inclE2BPartners : [];
+    const e2bPass = !isHealthAuth && (!inclE2B.length || e2b === '' || matchesKeywordList(e2b, inclE2B));
+    checks.push({ step: '2.6', field: 'E2B Partner Type (Col AL/AM)', value: e2b || '(blank)', pass: e2bPass, rule: `Include: ${inclE2B.join(', ')}, blank • Exclude: E2B HA (non-Vx_Spont)` });
+    if (!e2bPass && inScope) { inScope = false; firstExclusionReason = isHealthAuth ? `3.1/3.2 E2B Health Authority without Vx_Spont ("${cc || 'blank'}")` : `3.2 Excluded E2B Partner: "${e2b}"`; }
+
+    const rtPass = !r.reportTypes.length || r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
+    checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
+    if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
+
+    const prod = (c.productGroup || c.product || '').trim();
+    const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
+    const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
+    const prodExcl = c.viivFlag || (exclP.length > 0 && matchesKeywordList(prod, exclP));
+    const prodIncl = !inclP.length || prod === '' || matchesKeywordList(prod, inclP);
+    const prodPass = !prodExcl && prodIncl;
+    checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank)', pass: prodPass, rule: `Include: ${inclP.join(', ')}, blank • Exclude: ${exclP.join(', ')}` });
+    if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod || 'ViiV'}"`; }
+
+    const ccNorm = cc.toLowerCase().replace(/_/g, ' ');
+    const ccPass = !r.clinicalClasses.length || cc === '' || r.clinicalClasses.some(x => { const xn = x.toLowerCase().replace(/_/g, ' '); return ccNorm === xn || ccNorm.includes(xn); });
+    checks.push({ step: '2.3', field: 'Case Classification (Col AU)', value: cc || '(blank)', pass: ccPass, rule: `Include: ${r.clinicalClasses.join(', ')}, blank` });
+    if (!ccPass && inScope) { inScope = false; firstExclusionReason = `2.3 Excluded Classification: "${cc}"`; }
+
+    checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
+    if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
+
+    if (Array.isArray(r.exclStudies) && r.exclStudies.length) {
+      const stPass = !r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
+      checks.push({ step: '2.5', field: 'Study / Protocol ID (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
+      if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
+    }
+    if (isPmsReportType(rt)) {
+      const pmsExtra = Array.isArray(r.pmsStudyIncludes) ? r.pmsStudyIncludes : [];
+      const pmsStPass = isPmsStudyAllowed(st, r);
+      checks.push({ step: '2.5b', field: 'PMS Study Number (Col R)', value: st || '(blank)', pass: pmsStPass, rule: `Starts with 6 digits${pmsExtra.length ? ` OR contains: ${pmsExtra.join(', ')}` : ''}` });
+      if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b PMS Study Number (Col R) excluded: "${st || 'blank'}"`; }
+    }
+
+    const pc = evalConfigurableProductAndCountry(c, r, checks);
+    if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
+
+    return { inScope, checks, firstExclusionReason };
+  }
+
+  // ------------------------------------------------------------------------
+  // STREAM: CLINICAL TRIAL (Original Logic + Configurable Product/Country)
+  // ------------------------------------------------------------------------
   const rt = (c.reportType || '').trim();
-  const rtPass = r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
+  const rtPass = !r.reportTypes.length || r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
   checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
   if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
 
   const prod = (c.productGroup || c.product || '').trim();
-  const prodPass = !c.viivFlag && !r.exclProducts.some(kw => kw && prod.toLowerCase().includes(kw.toLowerCase()));
+  const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
+  const prodIncl = !inclP.length || prod === '' || matchesKeywordList(prod, inclP);
+  const prodPass = prodIncl && !c.viivFlag && !r.exclProducts.some(kw => kw && prod.toLowerCase().includes(kw.toLowerCase()));
   checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank)', pass: prodPass, rule: `Exclude: ${r.exclProducts.join(', ')}` });
   if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod || 'ViiV'}"`; }
 
@@ -1622,7 +1964,7 @@ function evaluateStep2Filters(c, targetWorkflow) {
 
   if (isPmsReportType(rt)) {
     const pmsExtra = Array.isArray(r.pmsStudyIncludes) ? r.pmsStudyIncludes : [];
-    const pmsStPass = isPmsStudyAllowed(st);
+    const pmsStPass = isPmsStudyAllowed(st, r);
     checks.push({
       step: '2.5b',
       field: 'PMS Study Number (Col R)',
@@ -1638,6 +1980,9 @@ function evaluateStep2Filters(c, targetWorkflow) {
   const e2bPass = !(/health\s*authority|licensed\s*partner/i.test(e2b) && !isAllowedRef);
   checks.push({ step: '2.6', field: 'E2B Partner (Col AL)', value: e2b || (isAllowedRef ? `Allowed Ref (${ref})` : '(none)'), pass: e2bPass, rule: `Allow Internal & ${r.allowE2BRefs.join(', ')}` });
   if (!e2bPass && inScope) { inScope = false; firstExclusionReason = `2.6 Excluded E2B Partner: "${e2b}"`; }
+
+  const pc = evalConfigurableProductAndCountry(c, r, checks);
+  if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
 
   return { inScope, checks, firstExclusionReason };
 }
@@ -1671,9 +2016,15 @@ function evaluatePriority(c) {
   const triggerBands = hits.map(r => `#${r.rank} ${r.label} (${r.band})`);
 
   const missingFields = [];
-  if (!c.studyId) missingFields.push('Study/Protocol ID');
+  if (!c.studyId && getActiveStreamKey() === 'Clinical Trial') missingFields.push('Study/Protocol ID');
   if (!c.seriousness) missingFields.push('Seriousness');
   if (!c.regDueDate && !c.kpiDueDate) missingFields.push('Due Dates');
+
+  const prioProds = (state.rules && Array.isArray(state.rules.priorityProductNames)) ? state.rules.priorityProductNames : [];
+  const isPriorityProduct = prioProds.length > 0 && (matchesKeywordList(c.productName, prioProds) || matchesKeywordList(c.product, prioProds));
+  if (isPriorityProduct) {
+    triggers.push(`Priority Product (${c.productName || c.product})`);
+  }
 
   if (missingFields.length && bestBand === 'P3') { triggers.push('Conservative Priority (Missing Data)'); bestBand = 'P2'; bestRank = 11.5; }
   if (!triggers.length) { triggers.push('Standard Queue'); bestRank = 12; }
@@ -2015,7 +2366,9 @@ function runAssignmentEngine() {
 
   const simulatedLoad = computeActiveWorkloadMap();
   const p1LoadMap = {};
-  state.associates.forEach(a => p1LoadMap[a.empId] = 0);
+  const bandLoadMap = {};
+  state.associates.forEach(a => { p1LoadMap[a.empId] = 0; bandLoadMap[a.empId] = { P1: 0, P2: 0, P3: 0 }; });
+  const propMix = (state.rules && state.rules.proportionalMix) ? state.rules.proportionalMix : { enabled: false, p1MaxPct: 30, p2MaxPct: 30 };
 
   for (const raw of state.rawCases) {
     const deRes = evaluateStep2Filters(raw, 'Data Entry');
@@ -2109,8 +2462,12 @@ function runAssignmentEngine() {
   }
 
   inScopeList.forEach(c => {
-    if (c.alreadyAssigned && c.priority === 'P1' && c.currentOwnerId) {
-      p1LoadMap[c.currentOwnerId] = (p1LoadMap[c.currentOwnerId] || 0) + 1;
+    if (c.alreadyAssigned && c.currentOwnerId) {
+      if (c.priority === 'P1') p1LoadMap[c.currentOwnerId] = (p1LoadMap[c.currentOwnerId] || 0) + 1;
+      if (bandLoadMap[c.currentOwnerId]) {
+        const bKey = c.priority || 'P3';
+        bandLoadMap[c.currentOwnerId][bKey] = Number(((bandLoadMap[c.currentOwnerId][bKey] || 0) + (c.weight || 1)).toFixed(2));
+      }
     }
   });
   inScopeList.sort((a, b) => a.sortScore !== b.sortScore ? a.sortScore - b.sortScore : a.caseId.localeCompare(b.caseId));
@@ -2192,8 +2549,25 @@ function runAssignmentEngine() {
       continue;
     }
 
-    if (overCapacity) eligiblePool.sort((a, b) => ((a.certTier || 99) - (b.certTier || 99)) || (a.utilAfter - b.utilAfter));
-    else eligiblePool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
+    if (overCapacity) {
+      eligiblePool.sort((a, b) => ((a.certTier || 99) - (b.certTier || 99)) || (a.utilAfter - b.utilAfter));
+    } else if (propMix.enabled && (c.priority === 'P1' || c.priority === 'P2')) {
+      const pctCap = c.priority === 'P1' ? (propMix.p1MaxPct || 30) : (propMix.p2MaxPct || 30);
+      eligiblePool.forEach(m => {
+        const bLoad = bandLoadMap[m.associate.empId]?.[c.priority] || 0;
+        const capVal = Math.max(m.cap || 0, 1);
+        const limit = capVal * (pctCap / 100);
+        m._underBandQuota = (bLoad + (m.effWeight || c.weight || 1)) <= (limit + 0.001) ? 1 : 0;
+        m._bandRatio = bLoad / capVal;
+      });
+      eligiblePool.sort((a, b) => {
+        if (b._underBandQuota !== a._underBandQuota) return b._underBandQuota - a._underBandQuota;
+        if (Math.abs(a._bandRatio - b._bandRatio) > 0.005) return a._bandRatio - b._bandRatio;
+        return compareEligibleCandidates(a, b, c.priority === 'P1');
+      });
+    } else {
+      eligiblePool.sort((a, b) => compareEligibleCandidates(a, b, c.priority === 'P1'));
+    }
     if (c.workflowCategory === 'QC' && c.plannedQcOwnerId) {
       // Planned DE→QC owner gets it even if at capacity (this work was pre-planned as additional)
       const pm = matrix.find(m => m.associate.empId === c.plannedQcOwnerId && m.checks.filter(x => x.id !== 5).every(x => x.pass));
@@ -2202,6 +2576,10 @@ function runAssignmentEngine() {
 
     const w = eligiblePool[0];
     if (c.priority === 'P1') p1LoadMap[w.associate.empId] = (p1LoadMap[w.associate.empId] || 0) + 1;
+    if (bandLoadMap[w.associate.empId]) {
+      const bKey = c.priority || 'P3';
+      bandLoadMap[w.associate.empId][bKey] = Number(((bandLoadMap[w.associate.empId][bKey] || 0) + (w.effWeight || c.weight || 1)).toFixed(2));
+    }
     const allocLabel = c.dedicatedRule
       ? (dedicatedFallbackUsed ? 'Auto-Allocated (Dedicated Fallback)' : 'Auto-Allocated (Dedicated)')
       : (overCapacity ? 'Auto-Allocated (Over Capacity)' : 'Auto-Allocated');
@@ -3041,17 +3419,48 @@ document.addEventListener('keydown', (e) => {
 // ----------------------------------------------------------------------------
 function openRulesModal() {
   const r = state.rules;
-  document.getElementById('ruleReportTypes').value = r.reportTypes.join(', ');
-  document.getElementById('ruleExclProducts').value = r.exclProducts.join(', ');
-  document.getElementById('ruleClinicalClass').value = r.clinicalClasses.join(', ');
-  document.getElementById('ruleExclStudies').value = r.exclStudies.join(', ');
+  const sKey = getActiveStreamKey();
+  const sNameEl = document.getElementById('rulesStreamName');
+  if (sNameEl) sNameEl.textContent = sKey === 'Vaccine' ? 'Vaccine Spontaneous' : sKey;
+
+  const pm = r.proportionalMix || { enabled: false, p1MaxPct: 30, p2MaxPct: 30 };
+  if (document.getElementById('cfgPropMixEnabled')) document.getElementById('cfgPropMixEnabled').checked = !!pm.enabled;
+  if (document.getElementById('cfgP1MaxPct')) document.getElementById('cfgP1MaxPct').value = pm.p1MaxPct ?? 30;
+  if (document.getElementById('cfgP2MaxPct')) document.getElementById('cfgP2MaxPct').value = pm.p2MaxPct ?? 30;
+  togglePropMixUI();
+  updatePropMixPreview();
+
+  document.getElementById('ruleReportTypes').value = (r.reportTypes || []).join(', ');
+  if (document.getElementById('ruleInclProducts')) document.getElementById('ruleInclProducts').value = (r.inclProducts || []).join(', ');
+  document.getElementById('ruleExclProducts').value = (r.exclProducts || []).join(', ');
+  if (document.getElementById('ruleInclProductNames')) document.getElementById('ruleInclProductNames').value = (r.inclProductNames || []).join(', ');
+  if (document.getElementById('ruleExclProductNames')) document.getElementById('ruleExclProductNames').value = (r.exclProductNames || []).join(', ');
+  if (document.getElementById('rulePriorityProductNames')) document.getElementById('rulePriorityProductNames').value = (r.priorityProductNames || []).join(', ');
+  document.getElementById('ruleClinicalClass').value = (r.clinicalClasses || []).join(', ');
+  document.getElementById('ruleExclStudies').value = (r.exclStudies || []).join(', ');
   if (document.getElementById('rulePmsStudyIncludes')) document.getElementById('rulePmsStudyIncludes').value = (r.pmsStudyIncludes || []).join(', ');
-  document.getElementById('ruleAllowE2B').value = r.allowE2BRefs.join(', ');
+  document.getElementById('ruleAllowE2B').value = (r.allowE2BRefs || []).join(', ');
+  if (document.getElementById('ruleInclCountries')) document.getElementById('ruleInclCountries').value = (r.inclCountries || []).join(', ');
+  if (document.getElementById('ruleExclCountries')) document.getElementById('ruleExclCountries').value = (r.exclCountries || []).join(', ');
+  if (document.getElementById('ruleInclE2B')) document.getElementById('ruleInclE2B').value = (r.inclE2BPartners || []).join(', ');
+  if (document.getElementById('ruleExclE2B')) document.getElementById('ruleExclE2B').value = (r.exclE2BPartners || []).join(', ');
+
   document.getElementById('ruleAhtDE').value = state.targets['Data Entry']?.aht || 70;
   document.getElementById('ruleAhtQC').value = state.targets['QC']?.aht || 34;
   if (document.getElementById('ctrlAllocMode')) document.getElementById('ctrlAllocMode').value = state.allocationMode || 'equal';
   previewRuleTargets();
   document.getElementById('rulesModal').classList.remove('hidden');
+}
+function togglePropMixUI() {
+  const box = document.getElementById('propMixInputsBox');
+  const cb = document.getElementById('cfgPropMixEnabled');
+  if (box && cb) box.classList.toggle('hidden', !cb.checked);
+}
+function updatePropMixPreview() {
+  const p1 = parseFloat(document.getElementById('cfgP1MaxPct')?.value) || 0;
+  const p2 = parseFloat(document.getElementById('cfgP2MaxPct')?.value) || 0;
+  const el = document.getElementById('cfgP3RemPreview');
+  if (el) el.textContent = `${Math.max(0, 100 - p1 - p2)}%`;
 }
 function previewRuleTargets() {
   const stdMin = getStdMinutes();
@@ -3065,26 +3474,45 @@ function previewRuleTargets() {
 function closeRulesModal() { document.getElementById('rulesModal').classList.add('hidden'); }
 function toggleWeightedModeUI() {}
 function resetDefaultRules() {
-  state.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  const sKey = getActiveStreamKey();
+  const def = JSON.parse(JSON.stringify(DEFAULT_STREAM_RULES[sKey] || DEFAULT_RULES));
+  state.rules = def;
+  state.streamRules[sKey] = def;
   state.allocationMode = 'equal';
   state.targets['Data Entry'] = { target450: 6.43, target480: 6.86, aht: 70 };
   state.targets['QC'] = { target450: 13.0, target480: 14.0, aht: 34 };
   openRulesModal();
-  showToast('Restored default settings & timings (DE 70m, QC 34m).', 'slate');
+  showToast(`Restored ${sKey} default settings & timings (DE 70m, QC 34m).`, 'slate');
 }
 function saveRulesAndApply() {
   const splitCsv = id => (document.getElementById(id)?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+  const sKey = getActiveStreamKey();
   state.allocationMode = document.getElementById('ctrlAllocMode')?.value || 'equal';
-  state.rules = {
+  const updated = {
     weightedMode: false,
     weights: JSON.parse(JSON.stringify(DEFAULT_RULES.weights)),
     reportTypes: splitCsv('ruleReportTypes'),
+    inclProducts: splitCsv('ruleInclProducts'),
     exclProducts: splitCsv('ruleExclProducts'),
+    inclProductNames: splitCsv('ruleInclProductNames'),
+    exclProductNames: splitCsv('ruleExclProductNames'),
+    priorityProductNames: splitCsv('rulePriorityProductNames'),
     clinicalClasses: splitCsv('ruleClinicalClass'),
     exclStudies: splitCsv('ruleExclStudies'),
     pmsStudyIncludes: splitCsv('rulePmsStudyIncludes'),
-    allowE2BRefs: splitCsv('ruleAllowE2B')
+    inclCountries: splitCsv('ruleInclCountries'),
+    exclCountries: splitCsv('ruleExclCountries'),
+    inclE2BPartners: splitCsv('ruleInclE2B'),
+    exclE2BPartners: splitCsv('ruleExclE2B'),
+    allowE2BRefs: splitCsv('ruleAllowE2B'),
+    proportionalMix: {
+      enabled: !!document.getElementById('cfgPropMixEnabled')?.checked,
+      p1MaxPct: Math.min(100, Math.max(5, parseFloat(document.getElementById('cfgP1MaxPct')?.value) || 30)),
+      p2MaxPct: Math.min(100, Math.max(5, parseFloat(document.getElementById('cfgP2MaxPct')?.value) || 30))
+    }
   };
+  state.rules = updated;
+  state.streamRules[sKey] = updated;
   const deAht = Math.max(1, parseFloat(document.getElementById('ruleAhtDE')?.value) || 70);
   const qcAht = Math.max(1, parseFloat(document.getElementById('ruleAhtQC')?.value) || 34);
   state.targets['Data Entry'] = { target450: Number((450 / deAht).toFixed(2)), target480: Number((480 / deAht).toFixed(2)), aht: deAht };
@@ -5170,14 +5598,43 @@ function renderOverviewPage(main) {
 }
 
 function enterWorkspace(stream) {
-  if (stream !== 'Clinical Trial') {
+  if (!DEFAULT_STREAM_RULES[stream]) {
     showToast(`${stream} workflow is coming soon.`, 'slate');
     return;
   }
-  state.showLanding = false;
+  const prevStream = getActiveStreamKey();
+  state.streamRules[prevStream] = state.rules;
   state.activeStream = stream;
-  renderAll();
+  state.rules = state.streamRules[stream] || JSON.parse(JSON.stringify(DEFAULT_STREAM_RULES[stream]));
+  state.showLanding = false;
+  saveSession();
+  if (hasMaster() || hasWorklist()) {
+    runAssignmentEngine();
+  } else {
+    renderAll();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function updateActiveStreamBadgeUI() {
+  const sKey = getActiveStreamKey();
+  const pill = document.getElementById('activeStreamPill');
+  const dot = document.getElementById('activeStreamDot');
+  const lbl = document.getElementById('activeStreamLabel');
+  if (!pill || !dot || !lbl) return;
+  if (sKey === 'Vaccine') {
+    pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-600';
+    lbl.textContent = 'Vaccine Spontaneous';
+  } else if (sKey === 'E2B') {
+    pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200/80 text-[11px] font-semibold';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-violet-600';
+    lbl.textContent = 'E2B Cases';
+  } else {
+    pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-blue-600';
+    lbl.textContent = 'Clinical Trial';
+  }
 }
 
 function returnToLanding() {
@@ -5188,9 +5645,15 @@ function returnToLanding() {
 
 function renderLandingPage(el) {
   const hasSavedData = hasMaster() && hasWorklist() && hasTracker();
-  const savedBadge = hasSavedData
+  const ctBadge = hasSavedData
     ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
     : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>Active</span>`;
+  const vxBadge = hasSavedData
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Active</span>`;
+  const e2bBadge = hasSavedData
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>Active</span>`;
 
   el.innerHTML = `
     <div class="min-h-[calc(100vh-11rem)] flex flex-col items-center justify-center py-8 px-2">
@@ -5209,7 +5672,7 @@ function renderLandingPage(el) {
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6m-5 0v5.172a2 2 0 01-.586 1.414l-4.242 4.242A2 2 0 006.586 17h10.828a2 2 0 001.414-3.172l-4.242-4.242A2 2 0 0114 8.172V3m-6 14v2a2 2 0 002 2h4a2 2 0 002-2v-2"/>
               </svg>
             </div>
-            <div class="mb-2">${savedBadge}</div>
+            <div class="mb-2">${ctBadge}</div>
             <h3 class="text-base font-semibold text-slate-900">Clinical Trial</h3>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-blue-600 text-white text-xs font-semibold transition-colors">
               <span>${hasSavedData ? 'Continue to Workspace' : 'Open Clinical Trial'}</span>
@@ -5217,39 +5680,37 @@ function renderLandingPage(el) {
             </div>
           </button>
 
-          <!-- Vaccine -->
+          <!-- Vaccine Spontaneous -->
           <button type="button" onclick="enterWorkspace('Vaccine')"
-            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-300 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-            title="Vaccine safety case allocation (Coming Soon)">
-            <div class="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mb-4 group-hover:bg-emerald-100 transition-colors">
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-emerald-200/90 hover:border-emerald-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+            title="Open the Vaccine Spontaneous (Vx Sponta) Smart Case Allocation workspace">
+            <div class="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mb-4 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
               </svg>
             </div>
-            <div class="mb-2">
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">Coming Soon</span>
-            </div>
+            <div class="mb-2">${vxBadge}</div>
             <h3 class="text-base font-semibold text-slate-900">Vaccine</h3>
-            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
-              <span>Coming Soon</span>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-emerald-600 text-white text-xs font-semibold transition-colors">
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Vaccine'}</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
           </button>
 
           <!-- E2B -->
           <button type="button" onclick="enterWorkspace('E2B')"
-            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-slate-200/90 hover:border-violet-300 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
-            title="E2B electronic safety report allocation (Coming Soon)">
-            <div class="w-12 h-12 rounded-xl bg-violet-50 border border-violet-100 text-violet-600 flex items-center justify-center mb-4 group-hover:bg-violet-100 transition-colors">
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-violet-200/90 hover:border-violet-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+            title="Open the E2B Smart Case Allocation workspace">
+            <div class="w-12 h-12 rounded-xl bg-violet-50 border border-violet-100 text-violet-600 flex items-center justify-center mb-4 group-hover:bg-violet-600 group-hover:text-white transition-colors">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
               </svg>
             </div>
-            <div class="mb-2">
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">Coming Soon</span>
-            </div>
+            <div class="mb-2">${e2bBadge}</div>
             <h3 class="text-base font-semibold text-slate-900">E2B</h3>
-            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-100 text-slate-500 text-xs font-medium">
-              <span>Coming Soon</span>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-violet-600 text-white text-xs font-semibold transition-colors">
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open E2B'}</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
           </button>
         </div>
@@ -5277,6 +5738,7 @@ function renderAll() {
   if (toolbarEl) toolbarEl.classList.remove('hidden');
   if (stripEl) stripEl.classList.remove('hidden');
   if (badgeEl) { badgeEl.classList.remove('hidden'); badgeEl.classList.add('flex'); }
+  updateActiveStreamBadgeUI();
 
   updateSourceIndicators();
   renderSidebar();
