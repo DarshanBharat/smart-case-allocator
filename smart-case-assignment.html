@@ -474,6 +474,10 @@
                 <label class="block text-slate-600 font-medium mb-1">Priority Product Names <span class="text-slate-400 font-normal">(Col S — e.g. Niraparib CRO boost)</span></label>
                 <input id="rulePriorityProductNames" type="text" placeholder="e.g. Niraparib" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
               </div>
+              <div id="fldWrapViivProducts" class="hidden sm:col-span-2">
+                <label class="block text-slate-600 font-medium mb-1">ViiV Product List <span class="text-slate-400 font-normal">(Col S &amp; Col T — Check 3 miscoded ViiV safety net)</span></label>
+                <input id="ruleViivProducts" type="text" placeholder="e.g. Tivicay, Triumeq, Dovato, Cabenuva, Apretude" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
+              </div>
               <div>
                 <label class="block text-slate-600 font-medium mb-1">Included Countries <span class="text-slate-400 font-normal">(Col D)</span></label>
                 <input id="ruleInclCountries" type="text" placeholder="Blank = all countries" class="w-full border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
@@ -560,7 +564,7 @@
             <option value="Vaccine">Vaccine Spontaneous</option>
             <option value="Spontaneous PMS">Spontaneous PMS</option>
             <option value="Literature">Literature</option>
-            <option value="ViiV">ViiV Team</option>
+            <option value="Spontaneous ViiV">Spontaneous ViiV</option>
           </select>
           <p class="text-[11px] text-slate-500">Releases this case from the current associate and routes it to the selected team for allocation.</p>
         </div>
@@ -705,12 +709,13 @@
           </div>
           <!-- Stream Pills -->
           <div id="lfStreamPills" class="inline-flex flex-wrap items-center gap-1.5">
-            <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 5 Streams</button>
+            <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 6 Streams</button>
             <button id="lfPill_CT" type="button" onclick="selectLogicFlowStream('Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial</button>
             <button id="lfPill_VX" type="button" onclick="selectLogicFlowStream('Vaccine')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Vaccine Spontaneous</button>
             <button id="lfPill_SPMS" type="button" onclick="selectLogicFlowStream('Spontaneous PMS')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous PMS</button>
             <button id="lfPill_E2B" type="button" onclick="selectLogicFlowStream('E2B')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">E2B Cases</button>
             <button id="lfPill_LIT" type="button" onclick="selectLogicFlowStream('Literature')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Literature</button>
+            <button id="lfPill_VIIV" type="button" onclick="selectLogicFlowStream('Spontaneous ViiV')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous ViiV</button>
           </div>
         </div>
       </div>
@@ -879,6 +884,31 @@ const DEFAULT_STREAM_RULES = {
     exclE2BPartners: [],
     allowE2BRefs: [],
     proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
+  },
+  'Spontaneous ViiV': {
+    weightedMode: false,
+    weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
+    reportTypes: ['PMS', 'Spontaneous'],
+    inclProducts: ['ViiV'],
+    exclProducts: [],
+    inclProductNames: [],
+    exclProductNames: [],
+    priorityProductNames: [],
+    viivProductList: [
+      'Tivicay', 'Triumeq', 'Dovato', 'Cabenuva', 'Apretude', 'Juluca',
+      'Rukobia', 'Vocabria', 'Epzicom', 'Kivexa', 'Dolutegravir', 'Cabotegravir', 'Fostemsavir'
+    ],
+    clinicalClasses: ['Rx_Spontaneous'],
+    sixDigitStudyMode: 'exclude_all_6digit',
+    inclStudies: [],
+    exclStudies: [],
+    pmsStudyIncludes: [],
+    inclCountries: [],
+    exclCountries: [],
+    inclE2BPartners: ['E2B Internal Partner'],
+    exclE2BPartners: [],
+    allowE2BRefs: [],
+    proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
   }
 };
 
@@ -896,6 +926,7 @@ const WORKLIST_FIELDS = [
   { key: 'country', label: 'Country (Col D)', synonyms: ['country', 'country of incidence', 'primary source country', 'reporter country'], wideIdx: 3 },
   { key: 'reportType', label: 'Report Type (Col Q)', synonyms: ['report type', 'report_type'], wideIdx: 16 },
   { key: 'productName', label: 'Product Name (Col S)', synonyms: ['product name', 'suspect product name', 'drug name', 'first suspect product name'], wideIdx: 18 },
+  { key: 'productNameAlt', label: 'Product / Generic Name (Col T)', synonyms: ['generic name', 'suspect drug', 'product col t', 'ingredient', 'active substance'], wideIdx: 19 },
   { key: 'product', label: 'First Suspect Product (Col U)', synonyms: ['first suspect product', 'first suspect product group', 'suspect product', 'product', 'primary suspect product'], wideIdx: 20 },
   { key: 'clinicalClass', label: 'Clinical Class (Col AU)', synonyms: ['clinical case type classification', 'case type classification', 'clinical class'], wideIdx: 46 },
   { key: 'workflowState', label: 'Workflow State (Col X)', synonyms: ['state name', 'workflow state name', 'workflow state', 'workflow'], wideIdx: 23 },
@@ -1446,8 +1477,10 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
     const seriousness = serNorm === 'yes' ? 'Serious' : serNorm === 'no' ? 'Non-Serious' : rawSer;
     const prodGroup = cleanStr(get(r, 'product'));
     const prodName = cleanStr(get(r, 'productName')) || (prodNameIdx >= 0 ? cleanStr(r[prodNameIdx]) : '');
+    const prodNameAlt = cleanStr(get(r, 'productNameAlt')) || (r.length > 19 ? cleanStr(r[19]) : '');
     const countryVal = cleanStr(get(r, 'country'));
-    const viivFlag = (viivColIdx >= 0 && toBool(r[viivColIdx])) || prodGroup.toLowerCase().includes('viiv');
+    const viivSuspectFlag = viivColIdx >= 0 && toBool(r[viivColIdx]);
+    const viivFlag = viivSuspectFlag || prodGroup.toLowerCase().includes('viiv');
     const regDueDate = excelSerialToISO(get(r, 'regDueDate')) || (dueSoonIdx >= 0 ? excelSerialToISO(r[dueSoonIdx]) : '');
     const fatalFlag = toBool(get(r, 'fatal')) || (serTypeIdx >= 0 && String(r[serTypeIdx] || '').toLowerCase().includes('fatal'));
     const wfStateVal = cleanStr(get(r, 'workflowState')) || 'Data Entry Standard';
@@ -1459,7 +1492,9 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       reportType: cleanStr(get(r, 'reportType')),
       product: prodName && prodGroup && prodName !== prodGroup ? `${prodName} (${prodGroup})` : (prodName || prodGroup),
       productName: prodName,
+      productNameAlt: prodNameAlt,
       productGroup: prodGroup,
+      viivSuspectFlag,
       viivFlag,
       clinicalClass: cleanStr(get(r, 'clinicalClass')),
       workflowState: wfStateVal,
@@ -1692,7 +1727,7 @@ function isTrackerScopeCase(reportType, studyId) {
     : [];
   if (allowedRts.length && !allowedRts.includes(rt.toLowerCase())) return false;
   if (isPmsReportType(rt)) {
-    if (sKey === 'Vaccine' || sKey === 'Spontaneous PMS') {
+    if (sKey === 'Vaccine' || sKey === 'Spontaneous PMS' || sKey === 'Spontaneous ViiV') {
       const ctRules = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
       const st = String(studyId || '').trim();
       return !(st !== '' && isPmsStudyAllowed(st, ctRules));
@@ -2242,6 +2277,69 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
     const stPass = !isSixDigit && !isCtPms && !exclStHit;
     checks.push({ step: '2.6', field: 'Study Number (Col R)', value: st || '(blank)', pass: stPass, rule: 'Exclude 6-digit CT studies & CT PMS studies' });
     if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.6 Excluded 6-digit / CT Study: "${st}"`; }
+
+    const pc = evalConfigurableProductAndCountry(c, r, checks);
+    if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
+
+    return { inScope, checks, firstExclusionReason };
+  }
+
+  // ------------------------------------------------------------------------
+  // STREAM: SPONTANEOUS VIIV (3-Check Union per Doc 6 Steps 2.1 - 3.2)
+  // ------------------------------------------------------------------------
+  if (streamKey === 'Spontaneous ViiV') {
+    const rt = (c.reportType || '').trim();
+    const st = (c.studyId || '').trim();
+    const e2b = (c.e2bPartner || '').trim();
+    const cc = (c.clinicalClass || '').trim();
+    const ccNorm = cc.toLowerCase().replace(/_/g, ' ');
+    const mappedSt = mapArgusState(c.workflowState);
+    const wfPass = mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
+
+    const isSpontOrPms = !r.reportTypes.length || r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
+    const isSixDigit = /^\d{6}/.test(st);
+    const ctRules = state.streamRules['Clinical Trial'] || DEFAULT_STREAM_RULES['Clinical Trial'];
+    const isCtPms = isPmsReportType(rt) && st !== '' && isPmsStudyAllowed(st, ctRules);
+    const notCtStudy = !isSixDigit && !isCtPms;
+    const isE2BHaLp = /health\s*authority|licensed\s*partner/i.test(e2b);
+    const isInternalOrBlankE2B = !isE2BHaLp && (e2b === '' || /internal\s*partner/i.test(e2b));
+    const hasViivFlag = !!(c.viivSuspectFlag || c.viivFlag);
+    const isRxSpont = ccNorm === 'rx spontaneous' || ccNorm.includes('rx spontaneous');
+
+    const viivList = Array.isArray(r.viivProductList) ? r.viivProductList : [];
+    const prodMatchViivList = viivList.length > 0 && (
+      matchesKeywordList(c.productName, viivList) ||
+      matchesKeywordList(c.productNameAlt, viivList) ||
+      matchesKeywordList(c.product, viivList)
+    );
+
+    // Check 1: Standard ViiV Spontaneous (PMS/Spont + ViiV=Yes + non-6-digit + Internal/Blank E2B)
+    const check1 = isSpontOrPms && hasViivFlag && notCtStudy && isInternalOrBlankE2B;
+    // Check 2: E2B Autoloaded Follow-Up on ViiV Spontaneous (E2B HA/LP + ViiV=Yes + Rx_Spontaneous)
+    const check2 = isE2BHaLp && hasViivFlag && isRxSpont;
+    // Check 3: Miscoded ViiV Safety Net (Col AH = No + Col S/T matches configurable ViiV Product List + non-6-digit)
+    const check3 = !c.viivSuspectFlag && prodMatchViivList && notCtStudy;
+
+    const matchedPass = check1 || check2 || check3;
+    const matchedLabel = check1 ? 'Check 1 (ViiV Spont)' : (check2 ? 'Check 2 (E2B FU + Rx_Spont)' : (check3 ? 'Check 3 (ViiV Product List)' : 'None'));
+
+    checks.push({
+      step: '2.1',
+      field: 'ViiV 3-Check Match (AH / S / T / AM / AU)',
+      value: matchedPass ? matchedLabel : `ViiV=${hasViivFlag ? 'Yes' : 'No'} • RT=${rt || 'blank'} • E2B=${e2b || 'blank'}`,
+      pass: matchedPass,
+      rule: 'Pass Check 1 (ViiV Spont) OR Check 2 (E2B HA/LP + Rx_Spont) OR Check 3 (Miscoded Col S/T in ViiV List)'
+    });
+    if (!matchedPass && inScope) { inScope = false; firstExclusionReason = `2.1 Did not match ViiV Check 1, 2, or 3 (Product: "${c.productName || c.product || 'blank'}")`; }
+
+    checks.push({ step: '2.4', field: 'Workflow State (Col X)', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
+    if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
+
+    if (Array.isArray(r.exclStudies) && r.exclStudies.length) {
+      const stPass = !r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
+      checks.push({ step: '2.5', field: 'Excluded Studies (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
+      if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
+    }
 
     const pc = evalConfigurableProductAndCountry(c, r, checks);
     if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
@@ -3796,6 +3894,7 @@ function buildMermaidDiagram(stream) {
     classDef spmsNode fill:#ecfeff,stroke:#0891b2,color:#155e75;
     classDef e2bNode fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95;
     classDef litNode fill:#fffbeb,stroke:#d97706,color:#92400e;
+    classDef viivNode fill:#fff1f2,stroke:#e11d48,color:#881337;
     classDef holdNode fill:#fef3c7,stroke:#b45309,color:#78350f;
     classDef dropNode fill:#f1f5f9,stroke:#cbd5e1,color:#64748b;
   `;
@@ -3806,23 +3905,23 @@ function buildMermaidDiagram(stream) {
       B -- No --> DROP1["Excluded / Other State<br/>(Intake, MR, JP, Closed)"]:::dropNode
       B -- Yes --> C{"First Suspect Product<br/>is Blank?"}:::decision
       C -- Yes --> HOLD["Held for Team Lead<br/>Manual Routing / Transfer"]:::holdNode
-      C -- No --> E{"E2B Partner =<br/>Health Authority / LP / Other?"}:::decision
-      E -- Yes --> E2B_V{"Product != ViiV &<br/>(not PMS or CT PMS)?"}:::decision
-      E2B_V -- Yes --> E2B["E2B Cases Tile<br/>Priority Boost: ${nirTxt}<br/>${e2bMixTxt}"]:::e2bNode
-      E2B_V -- No --> DROP2["Out of Scope<br/>(ViiV / Non-CT PMS)"]:::dropNode
-      E -- "No (Internal / Blank)" --> L{"Report Type = Literature<br/>& Class = Rx/Vx_Literature?"}:::decision
-      L -- Yes --> LIT["Literature Tile<br/>All Products incl. ViiV<br/>Standard CT Balancing"]:::litNode
-      L -- No --> D{"Product is ViiV?"}:::decision
-      D -- Yes --> DROP3["Out of Scope<br/>(ViiV Team)"]:::dropNode
-      D -- No --> F{"Report Type =<br/>Clinical Trial / CT EDC?"}:::decision
-      F -- Yes --> CT["Clinical Trial Tile<br/>Standard CT Balancing"]:::ctNode
+      C -- No --> L{"Report Type = Literature<br/>& Class = Rx/Vx_Literature<br/>& Non-E2B HA/LP?"}:::decision
+      L -- Yes --> LIT["Literature Tile<br/>All Products incl. ViiV"]:::litNode
+      L -- No --> V{"ViiV Suspect = Yes OR<br/>Col S/T in ViiV List?"}:::decision
+      V -- Yes --> VIIV["Spontaneous ViiV Tile<br/>3-Check Union<br/>(Excl. 6-digit CT)"]:::viivNode
+      V -- No --> E{"E2B Partner =<br/>Health Authority / LP / Other?"}:::decision
+      E -- Yes --> E2B_V{"If PMS: 6-digit or<br/>CT PMS study?"}:::decision
+      E2B_V -- "Yes / Not PMS" --> E2B["E2B Cases Tile<br/>Boost: ${nirTxt}<br/>${e2bMixTxt}"]:::e2bNode
+      E2B_V -- No --> DROP2["Excluded Non-CT PMS"]:::dropNode
+      E -- "No (Internal / Blank)" --> F{"Report Type =<br/>Clinical Trial / CT EDC?"}:::decision
+      F -- Yes --> CT["Clinical Trial Tile"]:::ctNode
       F -- No --> G{"Report Type = PMS?"}:::decision
       G -- Yes --> H{"Col R starts with 6 digits<br/>or in CT PMS list?"}:::decision
       H -- Yes --> CT
       H -- No --> I{"First Suspect Product?"}:::decision
       G -- "No (Spontaneous)" --> I
-      I -- "Vaccine (Country != ${vxExclCtry})" --> VX["Vaccine Spontaneous Tile<br/>Standard CT Balancing"]:::vxNode
-      I -- "Pharma / Non-GSK" --> SPMS["Spontaneous PMS Tile<br/>Rx_Spontaneous / Blank<br/>Standard CT Balancing"]:::spmsNode
+      I -- "Vaccine (Country != ${vxExclCtry})" --> VX["Vaccine Spontaneous Tile"]:::vxNode
+      I -- "Pharma / Non-GSK" --> SPMS["Spontaneous PMS Tile"]:::spmsNode
       ${commonStyles}`;
   }
 
@@ -3919,6 +4018,22 @@ function buildMermaidDiagram(stream) {
       ${commonStyles}`;
   }
 
+  if (stream === 'Spontaneous ViiV') {
+    const vR = state.streamRules['Spontaneous ViiV'] || DEFAULT_STREAM_RULES['Spontaneous ViiV'];
+    const sampleProds = sanitizeMermaidLabel((vR.viivProductList || []).slice(0, 5).join(', ') || 'Tivicay, Triumeq, Dovato');
+    return `flowchart TD
+      A["ARGUS Worklist Row"]:::startNode --> WF{"Workflow State =<br/>DE or Case QC?<br/>(No Intake)"}:::decision
+      WF -- No --> D0["Other State / Excluded (2.4)"]:::dropNode
+      WF -- Yes --> C1{"Check 1: PMS/Spont +<br/>ViiV Suspect=Yes + Non-6-digit<br/>+ Internal/Blank E2B?"}:::decision
+      C1 -- Yes --> OK["In Scope: Spontaneous ViiV<br/>Priority P1 / P2 / P3<br/>Same Balancing as Clinical Trial"]:::viivNode
+      C1 -- No --> C2{"Check 2: E2B HA/LP +<br/>ViiV Suspect=Yes +<br/>Class = Rx_Spontaneous?"}:::decision
+      C2 -- Yes --> OK
+      C2 -- No --> C3{"Check 3: ViiV Suspect=No +<br/>Col S/T in ViiV List<br/>(${sampleProds}...)?<br/>(Non-6-digit)"}:::decision
+      C3 -- Yes --> OK
+      C3 -- No --> D1["Excluded — Not Spontaneous ViiV"]:::dropNode
+      ${commonStyles}`;
+  }
+
   // E2B
   const inclE2B = sanitizeMermaidLabel((e2bR.inclE2BPartners || []).join(', ') || 'HA, LP, Other');
   const exclP = sanitizeMermaidLabel((e2bR.exclProducts || []).join(', ') || 'ViiV');
@@ -4000,7 +4115,8 @@ function updateLogicFlowUI() {
     { id: 'lfPill_VX', key: 'Vaccine', act: 'bg-emerald-600 text-white border-emerald-600' },
     { id: 'lfPill_SPMS', key: 'Spontaneous PMS', act: 'bg-cyan-600 text-white border-cyan-600' },
     { id: 'lfPill_E2B', key: 'E2B', act: 'bg-violet-600 text-white border-violet-600' },
-    { id: 'lfPill_LIT', key: 'Literature', act: 'bg-amber-600 text-white border-amber-600' }
+    { id: 'lfPill_LIT', key: 'Literature', act: 'bg-amber-600 text-white border-amber-600' },
+    { id: 'lfPill_VIIV', key: 'Spontaneous ViiV', act: 'bg-rose-600 text-white border-rose-600' }
   ];
   pillMap.forEach(p => {
     const el = document.getElementById(p.id);
@@ -4219,6 +4335,9 @@ function openRulesModal() {
     } else if (sKey === 'Spontaneous PMS') {
       pill.textContent = 'Spontaneous PMS';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200/80';
+    } else if (sKey === 'Spontaneous ViiV') {
+      pill.textContent = 'Spontaneous ViiV';
+      pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80';
     } else {
       pill.textContent = 'Clinical Trial';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80';
@@ -4244,6 +4363,8 @@ function openRulesModal() {
   document.getElementById('fldWrapExclE2B')?.classList.toggle('hidden', isCT);
   document.getElementById('fldWrapAllowE2B')?.classList.toggle('hidden', !isCT);
   document.getElementById('fldWrapPriorityProducts')?.classList.toggle('hidden', !isE2B);
+  document.getElementById('fldWrapViivProducts')?.classList.toggle('hidden', sKey !== 'Spontaneous ViiV');
+  if (document.getElementById('ruleViivProducts')) document.getElementById('ruleViivProducts').value = (r.viivProductList || []).join(', ');
 
   document.getElementById('ruleReportTypes').value = (r.reportTypes || []).join(', ');
   document.getElementById('ruleInclProducts').value = (r.inclProducts || []).join(', ');
@@ -4317,6 +4438,7 @@ function saveRulesAndApply() {
     inclProductNames: splitCsv('ruleInclProductNames'),
     exclProductNames: splitCsv('ruleExclProductNames'),
     priorityProductNames: splitCsv('rulePriorityProductNames'),
+    viivProductList: splitCsv('ruleViivProducts'),
     clinicalClasses: splitCsv('ruleClinicalClass'),
     sixDigitStudyMode: document.getElementById('ruleSixDigitMode')?.value || 'none',
     inclStudies: splitCsv('ruleInclStudies'),
@@ -6463,6 +6585,10 @@ function updateActiveStreamBadgeUI() {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-600';
     lbl.textContent = 'Spontaneous PMS';
+  } else if (sKey === 'Spontaneous ViiV') {
+    pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 text-[11px] font-semibold';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-600';
+    lbl.textContent = 'Spontaneous ViiV';
   } else {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-blue-600';
@@ -6493,6 +6619,9 @@ function renderLandingPage(el) {
   const spmsBadge = hasSavedData
     ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
     : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>Active</span>`;
+  const viivBadge = hasSavedData
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Active</span>`;
 
   el.innerHTML = `
     <div class="min-h-[calc(100vh-11rem)] flex flex-col items-center justify-center py-8 px-2">
@@ -6583,6 +6712,23 @@ function renderLandingPage(el) {
             <h3 class="text-base font-semibold text-slate-900">Literature</h3>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-amber-600 text-white text-xs font-semibold transition-colors">
               <span>${hasSavedData ? 'Continue to Workspace' : 'Open Literature'}</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </div>
+          </button>
+
+          <!-- Spontaneous ViiV -->
+          <button type="button" onclick="enterWorkspace('Spontaneous ViiV')"
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-rose-200/90 hover:border-rose-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+            title="Open the Spontaneous ViiV Smart Case Allocation workspace">
+            <div class="w-12 h-12 rounded-xl bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center mb-4 group-hover:bg-rose-600 group-hover:text-white transition-colors">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+              </svg>
+            </div>
+            <div class="mb-2">${viivBadge}</div>
+            <h3 class="text-base font-semibold text-slate-900">Spontaneous ViiV</h3>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-rose-600 text-white text-xs font-semibold transition-colors">
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Spontaneous ViiV'}</span>
               <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
           </button>
