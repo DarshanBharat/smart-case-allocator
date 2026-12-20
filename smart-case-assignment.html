@@ -691,10 +691,11 @@
           </div>
           <!-- Stream Pills -->
           <div id="lfStreamPills" class="inline-flex flex-wrap items-center gap-1.5">
-            <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 3 Streams</button>
+            <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 4 Streams</button>
             <button id="lfPill_CT" type="button" onclick="selectLogicFlowStream('Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial</button>
             <button id="lfPill_VX" type="button" onclick="selectLogicFlowStream('Vaccine')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Vaccine Spontaneous</button>
             <button id="lfPill_E2B" type="button" onclick="selectLogicFlowStream('E2B')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">E2B Cases</button>
+            <button id="lfPill_LIT" type="button" onclick="selectLogicFlowStream('Literature')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Literature</button>
           </div>
         </div>
       </div>
@@ -814,6 +815,25 @@ const DEFAULT_STREAM_RULES = {
     exclCountries: ['Japan'],
     inclE2BPartners: ['E2B Internal Partner', 'E2B Other', 'E2B Licensed Partner'],
     exclE2BPartners: ['E2B Health Authority'],
+    allowE2BRefs: [],
+    proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
+  },
+  'Literature': {
+    weightedMode: false,
+    weights: { serious: 0.25, fatalSusar: 0.25, complex: 0.25, followup: -0.10, qcMult: 0.55 },
+    reportTypes: ['Literature PMS', 'Literature Spontaneous', 'Literature Clinical'],
+    inclProducts: ['Pharma', 'Vaccine', 'ViiV'],
+    exclProducts: [],
+    inclProductNames: [],
+    exclProductNames: [],
+    priorityProductNames: [],
+    clinicalClasses: ['Rx_Literature', 'Vx_Literature'],
+    exclStudies: [],
+    pmsStudyIncludes: [],
+    inclCountries: [],
+    exclCountries: [],
+    inclE2BPartners: ['E2B Internal Partner'],
+    exclE2BPartners: ['E2B Health Authority', 'E2B Licensed Partner'],
     allowE2BRefs: [],
     proportionalMix: { enabled: false, p1MaxPct: 30, p2MaxPct: 30 }
   }
@@ -2041,6 +2061,57 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
       const pmsStPass = !isCtPms;
       checks.push({ step: '2.5b', field: 'PMS Routing (Col R)', value: st || '(blank)', pass: pmsStPass, rule: 'Exclude Clinical Trial PMS studies (6-digit / CT list); keep remaining PMS' });
       if (!pmsStPass && inScope) { inScope = false; firstExclusionReason = `2.5b Clinical Trial PMS Study routed to CT: "${st}"`; }
+    }
+
+    const pc = evalConfigurableProductAndCountry(c, r, checks);
+    if (!pc.ok && inScope) { inScope = false; firstExclusionReason = pc.reason; }
+
+    return { inScope, checks, firstExclusionReason };
+  }
+
+  // ------------------------------------------------------------------------
+  // STREAM: LITERATURE (All products incl. ViiV, excludes E2B HA/LP & Blank class, no Intake)
+  // ------------------------------------------------------------------------
+  if (streamKey === 'Literature') {
+    const rt = (c.reportType || '').trim();
+    const rtPass = !r.reportTypes.length || r.reportTypes.map(x => x.toLowerCase()).includes(rt.toLowerCase());
+    checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
+    if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
+
+    const prod = (c.productGroup || c.product || '').trim();
+    const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
+    const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
+    const prodExcl = exclP.length > 0 && matchesKeywordList(prod, exclP);
+    const prodIncl = !inclP.length || prod === '' || matchesKeywordList(prod, inclP) || (c.viivFlag && inclP.some(x => x.toLowerCase().includes('viiv')));
+    const prodPass = !prodExcl && prodIncl;
+    checks.push({ step: '2.2', field: 'First Suspect Product (Col U)', value: prod || '(blank — hold for review)', pass: prodPass, rule: `Include: ${inclP.join(', ') || 'All'}${exclP.length ? ` • Exclude: ${exclP.join(', ')}` : ''}` });
+    if (!prodPass && inScope) { inScope = false; firstExclusionReason = `2.2 Excluded Product: "${prod}"`; }
+
+    const cc = (c.clinicalClass || '').trim();
+    const ccNorm = cc.toLowerCase().replace(/_/g, ' ');
+    const ccPass = !r.clinicalClasses.length || (cc !== '' && r.clinicalClasses.some(x => { const xn = x.toLowerCase().replace(/_/g, ' '); return ccNorm === xn || ccNorm.includes(xn); }));
+    checks.push({ step: '2.3', field: 'Case Type Classification (Col AU)', value: cc || '(blank)', pass: ccPass, rule: `Include: ${r.clinicalClasses.join(', ')} (blank excluded)` });
+    if (!ccPass && inScope) { inScope = false; firstExclusionReason = `2.3 Excluded Classification: "${cc || 'blank'}"`; }
+
+    const mappedSt = mapArgusState(c.workflowState);
+    const wfPass = mappedSt.action === 'Assign' && mappedSt.workflow === targetWorkflow;
+    checks.push({ step: '2.4', field: 'Workflow State', value: c.workflowState || '(blank)', pass: wfPass, rule: targetWorkflow === 'Data Entry' ? 'Data Entry_STANDARD / BOLUS_AMDT' : 'Case QC_STANDARD / BOLUS_AMDT' });
+    if (!wfPass && inScope) { inScope = false; firstExclusionReason = `2.4 Workflow State outside ${targetWorkflow}: "${c.workflowState}"`; }
+
+    const e2b = (c.e2bPartner || '').trim();
+    const inclE2B = Array.isArray(r.inclE2BPartners) ? r.inclE2BPartners : [];
+    const exclE2B = Array.isArray(r.exclE2BPartners) ? r.exclE2BPartners : [];
+    const e2bExcl = exclE2B.length > 0 && matchesKeywordList(e2b, exclE2B);
+    const e2bIncl = !inclE2B.length || e2b === '' || matchesKeywordList(e2b, inclE2B);
+    const e2bPass = !e2bExcl && e2bIncl;
+    checks.push({ step: '2.6', field: 'E2B Partner Type (Col AL/AM)', value: e2b || '(blank)', pass: e2bPass, rule: `Include: ${inclE2B.join(', ')}, blank • Exclude: ${exclE2B.join(', ')}` });
+    if (!e2bPass && inScope) { inScope = false; firstExclusionReason = `2.6 Excluded E2B Partner: "${e2b}"`; }
+
+    const st = (c.studyId || '').trim();
+    if (Array.isArray(r.exclStudies) && r.exclStudies.length) {
+      const stPass = !r.exclStudies.some(kw => kw && st.toLowerCase().includes(kw.toLowerCase()));
+      checks.push({ step: '2.5', field: 'Study / Protocol ID (Col R)', value: st || '(blank)', pass: stPass, rule: `Exclude: ${r.exclStudies.join(', ')}` });
+      if (!stPass && inScope) { inScope = false; firstExclusionReason = `2.5 Excluded Study: "${st}"`; }
     }
 
     const pc = evalConfigurableProductAndCountry(c, r, checks);
@@ -3593,7 +3664,8 @@ function buildMermaidDiagram(stream) {
     classDef ctNode fill:#eff6ff,stroke:#2563eb,color:#1e3a8a;
     classDef vxNode fill:#ecfdf5,stroke:#059669,color:#065f46;
     classDef e2bNode fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95;
-    classDef holdNode fill:#fffbeb,stroke:#d97706,color:#92400e;
+    classDef litNode fill:#fffbeb,stroke:#d97706,color:#92400e;
+    classDef holdNode fill:#fef3c7,stroke:#b45309,color:#78350f;
     classDef dropNode fill:#f1f5f9,stroke:#cbd5e1,color:#64748b;
   `;
 
@@ -3603,13 +3675,15 @@ function buildMermaidDiagram(stream) {
       B -- No --> DROP1["Excluded / Other State<br/>(Intake, MR, JP, Closed)"]:::dropNode
       B -- Yes --> C{"First Suspect Product<br/>is Blank?"}:::decision
       C -- Yes --> HOLD["Held for Team Lead<br/>Manual Routing / Transfer"]:::holdNode
-      C -- No --> D{"Product is ViiV?"}:::decision
-      D -- Yes --> DROP2["Out of Scope<br/>(ViiV Team)"]:::dropNode
-      D -- No --> E{"E2B Partner =<br/>Health Authority / LP / Other?"}:::decision
-      E -- Yes --> E2B_PMS{"If PMS: 6-digit or<br/>CT PMS study?"}:::decision
-      E2B_PMS -- "Yes / Not PMS" --> E2B["E2B Cases Tile<br/>Priority Boost: ${nirTxt}<br/>${e2bMixTxt}"]:::e2bNode
-      E2B_PMS -- No --> DROP3["Excluded Non-CT PMS"]:::dropNode
-      E -- "No (Internal / Blank)" --> F{"Report Type =<br/>Clinical Trial / CT EDC?"}:::decision
+      C -- No --> E{"E2B Partner =<br/>Health Authority / LP / Other?"}:::decision
+      E -- Yes --> E2B_V{"Product != ViiV &<br/>(not PMS or CT PMS)?"}:::decision
+      E2B_V -- Yes --> E2B["E2B Cases Tile<br/>Priority Boost: ${nirTxt}<br/>${e2bMixTxt}"]:::e2bNode
+      E2B_V -- No --> DROP2["Out of Scope<br/>(ViiV / Non-CT PMS)"]:::dropNode
+      E -- "No (Internal / Blank)" --> L{"Report Type = Literature<br/>& Class = Rx/Vx_Literature?"}:::decision
+      L -- Yes --> LIT["Literature Tile<br/>All Products incl. ViiV<br/>Standard CT Balancing"]:::litNode
+      L -- No --> D{"Product is ViiV?"}:::decision
+      D -- Yes --> DROP3["Out of Scope<br/>(ViiV Team)"]:::dropNode
+      D -- No --> F{"Report Type =<br/>Clinical Trial / CT EDC?"}:::decision
       F -- Yes --> CT["Clinical Trial Tile<br/>Standard CT Balancing"]:::ctNode
       F -- No --> G{"Report Type = PMS?"}:::decision
       G -- Yes --> H{"Col R starts with 6 digits<br/>or in CT PMS list?"}:::decision
@@ -3617,7 +3691,7 @@ function buildMermaidDiagram(stream) {
       H -- No --> I{"Product = Vaccine &<br/>Country != ${vxExclCtry}?"}:::decision
       G -- "No (Spontaneous)" --> I
       I -- Yes --> VX["Vaccine Spontaneous Tile<br/>Standard CT Balancing"]:::vxNode
-      I -- No --> DROP4["Other Stream<br/>(Rx Sponta / Literature)"]:::dropNode
+      I -- No --> DROP4["Other Stream<br/>(Rx Spontaneous)"]:::dropNode
       ${commonStyles}`;
   }
 
@@ -3666,6 +3740,29 @@ function buildMermaidDiagram(stream) {
       H -- Yes --> I{"Product is Blank?"}:::decision
       I -- Yes --> HOLD["Held — Blank Product<br/>Team Lead Routes / Transfers"]:::holdNode
       I -- No --> P["Priority P1 / P2 / P3<br/>Same Balancing as Clinical Trial"]:::vxNode
+      ${commonStyles}`;
+  }
+
+  if (stream === 'Literature') {
+    const litR = state.streamRules['Literature'] || DEFAULT_STREAM_RULES['Literature'];
+    const rts = sanitizeMermaidLabel((litR.reportTypes || []).join(', ') || 'Literature PMS/Spont/Clinical');
+    const prods = sanitizeMermaidLabel((litR.inclProducts || []).join(', ') || 'Pharma, Vaccine, ViiV');
+    const cls = sanitizeMermaidLabel((litR.clinicalClasses || []).join(', ') || 'Rx_Literature, Vx_Literature');
+    const exclE2B = sanitizeMermaidLabel((litR.exclE2BPartners || []).join(', ') || 'E2B HA, E2B LP');
+    return `flowchart TD
+      A["ARGUS Worklist Row"]:::startNode --> B{"Report Type in<br/>${rts}?"}:::decision
+      B -- No --> D1["Excluded (2.1)"]:::dropNode
+      B -- Yes --> C{"Product in<br/>${prods} or Blank?"}:::decision
+      C -- No --> D2["Excluded (2.2)"]:::dropNode
+      C -- Yes --> D{"Case Type in<br/>${cls}?<br/>(Blank Excluded)"}:::decision
+      D -- No --> D3["Excluded (2.3)"]:::dropNode
+      D -- Yes --> E{"E2B Partner excludes<br/>${exclE2B}?"}:::decision
+      E -- No --> D4["Goes to E2B Team (2.6)"]:::dropNode
+      E -- Yes --> F{"Workflow State =<br/>DE or Case QC?<br/>(No Intake)"}:::decision
+      F -- No --> D5["Other State / Excluded (2.4)"]:::dropNode
+      F -- Yes --> G{"Product is Blank?"}:::decision
+      G -- Yes --> HOLD["Held — Blank Product<br/>Team Lead Routes / Transfers"]:::holdNode
+      G -- No --> P["Priority P1 / P2 / P3<br/>Same Balancing as Clinical Trial"]:::litNode
       ${commonStyles}`;
   }
 
@@ -3752,7 +3849,8 @@ function updateLogicFlowUI() {
     { id: 'lfPill_ALL', key: 'ALL', act: 'bg-slate-900 text-white border-slate-900' },
     { id: 'lfPill_CT', key: 'Clinical Trial', act: 'bg-blue-600 text-white border-blue-600' },
     { id: 'lfPill_VX', key: 'Vaccine', act: 'bg-emerald-600 text-white border-emerald-600' },
-    { id: 'lfPill_E2B', key: 'E2B', act: 'bg-violet-600 text-white border-violet-600' }
+    { id: 'lfPill_E2B', key: 'E2B', act: 'bg-violet-600 text-white border-violet-600' },
+    { id: 'lfPill_LIT', key: 'Literature', act: 'bg-amber-600 text-white border-amber-600' }
   ];
   pillMap.forEach(p => {
     const el = document.getElementById(p.id);
@@ -3772,7 +3870,7 @@ async function renderMermaidFlowchart() {
   const s = logicFlowState.stream;
   if (cap) {
     cap.textContent = s === 'ALL'
-      ? 'High-level Yes/No routing across Clinical Trial, Vaccine Spontaneous, and E2B Cases.'
+      ? 'High-level Yes/No routing across Clinical Trial, Vaccine Spontaneous, E2B Cases, and Literature.'
       : `Live Yes/No decision tree for ${getStreamDisplayName(s)} (synced with your current Settings).`;
   }
   const def = buildMermaidDiagram(s);
@@ -3966,6 +4064,9 @@ function openRulesModal() {
     } else if (sKey === 'Vaccine') {
       pill.textContent = 'Vaccine Spontaneous';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80';
+    } else if (sKey === 'Literature') {
+      pill.textContent = 'Literature';
+      pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80';
     } else {
       pill.textContent = 'Clinical Trial';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80';
@@ -6198,6 +6299,10 @@ function updateActiveStreamBadgeUI() {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-violet-600';
     lbl.textContent = 'E2B Cases';
+  } else if (sKey === 'Literature') {
+    pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80 text-[11px] font-semibold';
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-600';
+    lbl.textContent = 'Literature';
   } else {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-blue-600';
@@ -6222,15 +6327,18 @@ function renderLandingPage(el) {
   const e2bBadge = hasSavedData
     ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
     : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-violet-500"></span>Active</span>`;
+  const litBadge = hasSavedData
+    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Session Ready</span>`
+    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10.5px] font-medium"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Active</span>`;
 
   el.innerHTML = `
     <div class="min-h-[calc(100vh-11rem)] flex flex-col items-center justify-center py-8 px-2">
-      <div class="max-w-4xl w-full mx-auto space-y-8">
+      <div class="max-w-5xl w-full mx-auto space-y-8">
         <div class="text-center max-w-2xl mx-auto">
           <h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">Smart Case Allocation</h2>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <!-- Clinical Trial -->
           <button type="button" onclick="enterWorkspace('Clinical Trial')"
             class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-blue-200/90 hover:border-blue-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
@@ -6278,6 +6386,23 @@ function renderLandingPage(el) {
             <h3 class="text-base font-semibold text-slate-900">E2B</h3>
             <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-violet-600 text-white text-xs font-semibold transition-colors">
               <span>${hasSavedData ? 'Continue to Workspace' : 'Open E2B'}</span>
+              <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+            </div>
+          </button>
+
+          <!-- Literature -->
+          <button type="button" onclick="enterWorkspace('Literature')"
+            class="group relative flex flex-col items-center text-center bg-white rounded-2xl border border-amber-200/90 hover:border-amber-400 p-6 shadow-sm hover:shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            title="Open the Literature Smart Case Allocation workspace">
+            <div class="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center mb-4 group-hover:bg-amber-600 group-hover:text-white transition-colors">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+              </svg>
+            </div>
+            <div class="mb-2">${litBadge}</div>
+            <h3 class="text-base font-semibold text-slate-900">Literature</h3>
+            <div class="mt-5 w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 group-hover:bg-amber-600 text-white text-xs font-semibold transition-colors">
+              <span>${hasSavedData ? 'Continue to Workspace' : 'Open Literature'}</span>
               <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
             </div>
           </button>
