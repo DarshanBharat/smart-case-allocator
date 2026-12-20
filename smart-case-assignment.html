@@ -728,7 +728,7 @@
           <span id="lfChartCaption" class="text-slate-600">Tracing how each ARGUS Worklist row is filtered, prioritized, and assigned.</span>
           <div class="flex items-center gap-1.5">
             <button type="button" onclick="adjustLogicFlowZoom(-0.2)" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Zoom out">−</button>
-            <button type="button" onclick="adjustLogicFlowZoom(0)" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium tabular-nums" id="lfZoomLabel" title="Reset to default zoom">140%</button>
+            <button type="button" onclick="adjustLogicFlowZoom(0)" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium tabular-nums" id="lfZoomLabel" title="Reset to default zoom">60%</button>
             <button type="button" onclick="adjustLogicFlowZoom(0.2)" class="px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 font-medium" title="Zoom in">+</button>
           </div>
         </div>
@@ -3948,7 +3948,7 @@ document.addEventListener('keydown', (e) => {
 // ----------------------------------------------------------------------------
 // INTERACTIVE LOGIC FLOWCHART (MERMAID YES/NO) & LIVE CASE FUNNEL DRILL-DOWN
 // ----------------------------------------------------------------------------
-const DEFAULT_LF_ZOOM = 1.4;
+const DEFAULT_LF_ZOOM = 0.6;
 const logicFlowState = { tab: 'chart', stream: 'ALL', zoom: DEFAULT_LF_ZOOM, baseSvgWidth: 0, expandedStep: null, renderSeq: 0 };
 
 function sanitizeMermaidLabel(str) {
@@ -4198,7 +4198,7 @@ function applyLogicFlowSvgSize() {
 }
 
 function adjustLogicFlowZoom(delta) {
-  logicFlowState.zoom = delta === 0 ? DEFAULT_LF_ZOOM : Math.min(2.6, Math.max(0.6, Number((logicFlowState.zoom + delta).toFixed(2))));
+  logicFlowState.zoom = delta === 0 ? DEFAULT_LF_ZOOM : Math.min(2.6, Math.max(0.3, Number((logicFlowState.zoom + delta).toFixed(2))));
   applyLogicFlowSvgSize();
 }
 
