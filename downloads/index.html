@@ -126,7 +126,7 @@
           </div>
         </div>
 
-        <!-- Filled Sample Master Tracker (New 58-Col Format) -->
+        <!-- Filled Sample Master Tracker (New 59-Col Format) -->
         <div class="bg-white rounded-xl border border-indigo-200/90 p-5 flex flex-col justify-between gap-4 md:col-span-2">
           <div class="space-y-2.5">
             <div class="flex items-start justify-between gap-2">
@@ -139,13 +139,13 @@
                   <div class="text-[11px] font-mono text-slate-400">Master_Tracker_Filled_Sample.xlsx</div>
                 </div>
               </div>
-              <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">30 Rows • 58 Cols</span>
+              <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">30 Rows • 59 Cols</span>
             </div>
-            <p class="text-xs text-slate-500 leading-relaxed">Filled Master Tracker matching the 52-column ARGUS Worklist schema (<code class="text-slate-700">A–AZ</code>) plus the 6 appended columns: <code class="text-slate-700">Assigned To</code>, <code class="text-slate-700">Assigned date &amp; time</code>, <code class="text-slate-700">State Mapping</code>, <code class="text-slate-700">Closure date</code>, <code class="text-slate-700">Previous State Name</code>, and <code class="text-slate-700">KPI Met Status (Yes/No)</code>.</p>
+            <p class="text-xs text-slate-500 leading-relaxed">Filled Master Tracker matching the 52-column ARGUS Worklist schema (<code class="text-slate-700">A–AZ</code>) plus the 7 appended columns: <code class="text-slate-700">Assigned To</code>, <code class="text-slate-700">Assigned date &amp; time</code>, <code class="text-slate-700">State Mapping</code>, <code class="text-slate-700">Closure date</code>, <code class="text-slate-700">Previous State Name</code>, <code class="text-slate-700">KPI Met Status (Yes/No)</code>, and <code class="text-slate-700">Priority Band</code>.</p>
           </div>
           <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
             <span class="text-[11px] text-slate-400">12 DE pending • 8 QC pending • 4 QC done • 6 Closed</span>
-            <a href="./Master_Tracker_Filled_Sample.xlsx" download="Master_Tracker_Filled_Sample.xlsx" title="Download the filled sample Master Tracker in the new 58-column format" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition">
+            <a href="./Master_Tracker_Filled_Sample.xlsx" download="Master_Tracker_Filled_Sample.xlsx" title="Download the filled sample Master Tracker in the new 59-column format" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
               Download .xlsx
             </a>
@@ -258,7 +258,7 @@ function showToast(msg) {
 
 function downloadBlankMasterTrackerTemplate() {
   const wb = XLSX.utils.book_new();
-  const headers = ['Case Number', 'Initial/Followup', 'Priority', 'Country', 'Initial GSK Receipt Date', 'Initial Central Receipt Date', 'Aware Date', 'Latest FU GSK Receipt Date', 'Latest FU Central Receipt Date', 'Earliest Initial/FU GSK Receipt Date', 'Earliest Initial/FU Central Receipt Date', 'On Day from Initial/FU GSK Receipt Date', 'Latest WF Route Date', 'Due Soon', 'Due Soon Category', 'Amendment_followup_tracking_memo', 'Report Type', 'Study Number', 'Product Name', 'Generic Name', 'First Suspect Product Group ', 'Description Reported', 'Preferred Term', 'State Name', 'Is SUSAR', 'Is Serious', 'Is Fatal', 'Is Life Threatening', 'Is Causality', 'Assigned User Name', 'WorkList Type', 'Site Description', 'Reporter Type', 'Case Has ViiV Suspect', 'Intermediary', 'Owner Name', 'Comment Text', 'Attachment Classification', 'E2B Partner Type', 'E2B Date Imported', 'E2B Company Number Ref', 'E2B Authority Number Ref', 'Is Current Follow up Significant', 'Is Current Follow an amendment', 'Uncoded Product', 'Uncoded Event', 'Case Type Classification', 'Invalid case Flag', 'Regulatory Due Date Derived', 'KPI Due Date Derived', 'Timeline category', 'Seriousness type', 'Assigned To', 'Assigned date & time', 'State Mapping', 'Closure date', 'Previous State Name', 'KPI Met Status (Yes/No)'];
+  const headers = ['Case Number', 'Initial/Followup', 'Priority', 'Country', 'Initial GSK Receipt Date', 'Initial Central Receipt Date', 'Aware Date', 'Latest FU GSK Receipt Date', 'Latest FU Central Receipt Date', 'Earliest Initial/FU GSK Receipt Date', 'Earliest Initial/FU Central Receipt Date', 'On Day from Initial/FU GSK Receipt Date', 'Latest WF Route Date', 'Due Soon', 'Due Soon Category', 'Amendment_followup_tracking_memo', 'Report Type', 'Study Number', 'Product Name', 'Generic Name', 'First Suspect Product Group ', 'Description Reported', 'Preferred Term', 'State Name', 'Is SUSAR', 'Is Serious', 'Is Fatal', 'Is Life Threatening', 'Is Causality', 'Assigned User Name', 'WorkList Type', 'Site Description', 'Reporter Type', 'Case Has ViiV Suspect', 'Intermediary', 'Owner Name', 'Comment Text', 'Attachment Classification', 'E2B Partner Type', 'E2B Date Imported', 'E2B Company Number Ref', 'E2B Authority Number Ref', 'Is Current Follow up Significant', 'Is Current Follow an amendment', 'Uncoded Product', 'Uncoded Event', 'Case Type Classification', 'Invalid case Flag', 'Regulatory Due Date Derived', 'KPI Due Date Derived', 'Timeline category', 'Seriousness type', 'Assigned To', 'Assigned date & time', 'State Mapping', 'Closure date', 'Previous State Name', 'KPI Met Status (Yes/No)', 'Priority Band'];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers]), 'Master_Tracker');
   XLSX.writeFile(wb, 'Master_Tracker_Template.xlsx');
   showToast('Downloaded Master_Tracker_Template.xlsx');
