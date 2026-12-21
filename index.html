@@ -72,7 +72,7 @@
               <span class="text-slate-300">/</span>
               <span id="activeStreamPill" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">
                 <span id="activeStreamDot" class="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-                <span id="activeStreamLabel">Clinical Trial</span>
+                <span id="activeStreamLabel">Clinical Trial RX and VX</span>
               </span>
               <button onclick="returnToLanding()" class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-slate-600 transition" title="Go back to Clinical Trial / Vaccine / E2B landing page">
                 <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
@@ -310,7 +310,7 @@
           <div>
             <div class="flex items-center gap-2">
               <h2 class="text-[15px] font-semibold text-slate-900">Settings &amp; Parameters</h2>
-              <span id="rulesStreamPill" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80">Clinical Trial</span>
+              <span id="rulesStreamPill" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80">Clinical Trial RX and VX</span>
             </div>
             <p class="text-[11.5px] text-slate-500 mt-0.5">Configure shift capacity, allocation strategy, and stream scope filters.</p>
           </div>
@@ -559,13 +559,13 @@
         <div id="ovrTeamSection" class="hidden space-y-1.5">
           <label class="block font-medium text-slate-700">Target Case-Type Team</label>
           <select id="ovrTargetTeam" class="w-full border border-slate-200 rounded-lg px-3 py-2 bg-white font-medium text-slate-800">
-            <option value="Clinical Trial">Clinical Trial</option>
+            <option value="Clinical Trial">Clinical Trial RX and VX</option>
             <option value="E2B">E2B Cases</option>
             <option value="Vaccine">Spontaneous Vaccine</option>
-            <option value="Spontaneous PMS">Spontaneous PMS</option>
+            <option value="Spontaneous PMS">Spontaneous Pharma</option>
             <option value="Literature">Literature</option>
             <option value="Spontaneous ViiV">Spontaneous ViiV</option>
-            <option value="ViiV Clinical Trial">ViiV Clinical Trial</option>
+            <option value="ViiV Clinical Trial">Clinical Trial VIIV</option>
           </select>
           <p class="text-[11px] text-slate-500">Releases this case from the current associate and routes it to the selected team for allocation.</p>
         </div>
@@ -711,13 +711,13 @@
           <!-- Stream Pills -->
           <div id="lfStreamPills" class="inline-flex flex-wrap items-center gap-1.5">
             <button id="lfPill_ALL" type="button" onclick="selectLogicFlowStream('ALL')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">All 7 Streams</button>
-            <button id="lfPill_CT" type="button" onclick="selectLogicFlowStream('Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial</button>
+            <button id="lfPill_CT" type="button" onclick="selectLogicFlowStream('Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial RX and VX</button>
             <button id="lfPill_VX" type="button" onclick="selectLogicFlowStream('Vaccine')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous Vaccine</button>
-            <button id="lfPill_SPMS" type="button" onclick="selectLogicFlowStream('Spontaneous PMS')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous PMS</button>
+            <button id="lfPill_SPMS" type="button" onclick="selectLogicFlowStream('Spontaneous PMS')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous Pharma</button>
             <button id="lfPill_E2B" type="button" onclick="selectLogicFlowStream('E2B')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">E2B Cases</button>
             <button id="lfPill_LIT" type="button" onclick="selectLogicFlowStream('Literature')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Literature</button>
             <button id="lfPill_VIIV" type="button" onclick="selectLogicFlowStream('Spontaneous ViiV')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Spontaneous ViiV</button>
-            <button id="lfPill_VIIVCT" type="button" onclick="selectLogicFlowStream('ViiV Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">ViiV Clinical Trial</button>
+            <button id="lfPill_VIIVCT" type="button" onclick="selectLogicFlowStream('ViiV Clinical Trial')" class="px-2.5 py-1 rounded-lg border text-[11px] font-medium transition">Clinical Trial VIIV</button>
           </div>
         </div>
       </div>
@@ -1737,9 +1737,12 @@ function isPmsStudyAllowed(studyId, rulesObj = state.rules) {
 }
 
 function getStreamDisplayName(sKey = getActiveStreamKey()) {
+  if (sKey === 'Clinical Trial') return 'Clinical Trial RX and VX';
+  if (sKey === 'ViiV Clinical Trial') return 'Clinical Trial VIIV';
+  if (sKey === 'Spontaneous PMS') return 'Spontaneous Pharma';
   if (sKey === 'Vaccine') return 'Spontaneous Vaccine';
   if (sKey === 'E2B') return 'E2B Cases';
-  return sKey || 'Clinical Trial';
+  return sKey || 'Clinical Trial RX and VX';
 }
 
 function isTrackerScopeCase(reportType, studyId) {
@@ -3990,21 +3993,21 @@ function buildMermaidDiagram(stream) {
       L -- Yes --> LIT["Literature Tile<br/>All Products incl. ViiV"]:::litNode
       L -- No --> V{"ViiV Suspect = Yes OR<br/>Col S/T in ViiV List?"}:::decision
       V -- Yes --> V_CT{"CT / CT EDC or<br/>6-digit CT PMS?"}:::decision
-      V_CT -- Yes --> VIIVCT["ViiV Clinical Trial Tile<br/>Rx_CT Veeva/Paper/Inform/RAVE"]:::viivCtNode
+      V_CT -- Yes --> VIIVCT["Clinical Trial VIIV Tile<br/>Rx_CT Veeva/Paper/Inform/RAVE"]:::viivCtNode
       V_CT -- No --> VIIV["Spontaneous ViiV Tile<br/>3-Check Union"]:::viivNode
       V -- No --> E{"E2B Partner =<br/>Health Authority / LP / Other?"}:::decision
       E -- Yes --> E2B_V{"If PMS: 6-digit or<br/>CT PMS study?"}:::decision
       E2B_V -- "Yes / Not PMS" --> E2B["E2B Cases Tile<br/>Boost: ${nirTxt}<br/>${e2bMixTxt}"]:::e2bNode
       E2B_V -- No --> DROP2["Excluded Non-CT PMS"]:::dropNode
       E -- "No (Internal / Blank)" --> F{"Report Type =<br/>Clinical Trial / CT EDC?"}:::decision
-      F -- Yes --> CT["Clinical Trial Tile"]:::ctNode
+      F -- Yes --> CT["Clinical Trial RX and VX Tile"]:::ctNode
       F -- No --> G{"Report Type = PMS?"}:::decision
       G -- Yes --> H{"Col R starts with 6 digits<br/>or in CT PMS list?"}:::decision
       H -- Yes --> CT
       H -- No --> I{"First Suspect Product?"}:::decision
       G -- "No (Spontaneous)" --> I
       I -- "Vaccine (Country != ${vxExclCtry})" --> VX["Spontaneous Vaccine Tile"]:::vxNode
-      I -- "Pharma / Non-GSK" --> SPMS["Spontaneous PMS Tile"]:::spmsNode
+      I -- "Pharma / Non-GSK" --> SPMS["Spontaneous Pharma Tile"]:::spmsNode
       ${commonStyles}`;
   }
 
@@ -4240,7 +4243,7 @@ async function renderMermaidFlowchart() {
   const s = logicFlowState.stream;
   if (cap) {
     cap.textContent = s === 'ALL'
-      ? 'High-level Yes/No routing across all 7 tiles (Clinical Trial, ViiV Clinical Trial, Spontaneous Vaccine/PMS/ViiV, E2B, Literature).'
+      ? 'High-level Yes/No routing across all 7 tiles (Clinical Trial RX and VX, Clinical Trial VIIV, Spontaneous Vaccine/Pharma/ViiV, E2B, Literature).'
       : `Live Yes/No decision tree for ${getStreamDisplayName(s)} (synced with your current Settings).`;
   }
   const def = buildMermaidDiagram(s);
@@ -4437,16 +4440,16 @@ function openRulesModal() {
       pill.textContent = 'Literature';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/80';
     } else if (sKey === 'Spontaneous PMS') {
-      pill.textContent = 'Spontaneous PMS';
+      pill.textContent = 'Spontaneous Pharma';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-cyan-50 text-cyan-700 border border-cyan-200/80';
     } else if (sKey === 'Spontaneous ViiV') {
       pill.textContent = 'Spontaneous ViiV';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80';
     } else if (sKey === 'ViiV Clinical Trial') {
-      pill.textContent = 'ViiV Clinical Trial';
+      pill.textContent = 'Clinical Trial VIIV';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80';
     } else {
-      pill.textContent = 'Clinical Trial';
+      pill.textContent = 'Clinical Trial RX and VX';
       pill.className = 'inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/80';
     }
   }
@@ -6691,7 +6694,7 @@ function updateActiveStreamBadgeUI() {
   } else if (sKey === 'Spontaneous PMS') {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-600';
-    lbl.textContent = 'Spontaneous PMS';
+    lbl.textContent = 'Spontaneous Pharma';
   } else if (sKey === 'Spontaneous ViiV') {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-600';
@@ -6699,11 +6702,11 @@ function updateActiveStreamBadgeUI() {
   } else if (sKey === 'ViiV Clinical Trial') {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-600';
-    lbl.textContent = 'ViiV Clinical Trial';
+    lbl.textContent = 'Clinical Trial VIIV';
   } else {
     pill.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold';
     dot.className = 'w-1.5 h-1.5 rounded-full bg-blue-600';
-    lbl.textContent = 'Clinical Trial';
+    lbl.textContent = 'Clinical Trial RX and VX';
   }
 }
 
@@ -6739,14 +6742,14 @@ function renderLandingPage(el) {
 
   const tiles = [
     {
-      key: 'Clinical Trial', label: 'Clinical Trial', badge: ctBadge,
+      key: 'Clinical Trial', label: 'Clinical Trial RX and VX', badge: ctBadge,
       border: 'border-blue-200/90 hover:border-blue-400 focus:ring-blue-500/30',
       iconWrap: 'bg-blue-50 border-blue-100 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
       btnHover: 'group-hover:bg-blue-600',
       icon: 'M9 3h6m-5 0v5.172a2 2 0 01-.586 1.414l-4.242 4.242A2 2 0 006.586 17h10.828a2 2 0 001.414-3.172l-4.242-4.242A2 2 0 0114 8.172V3m-6 14v2a2 2 0 002 2h4a2 2 0 002-2v-2'
     },
     {
-      key: 'ViiV Clinical Trial', label: 'ViiV Clinical Trial', badge: viivCtBadge,
+      key: 'ViiV Clinical Trial', label: 'Clinical Trial VIIV', badge: viivCtBadge,
       border: 'border-indigo-200/90 hover:border-indigo-400 focus:ring-indigo-500/30',
       iconWrap: 'bg-indigo-50 border-indigo-100 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white',
       btnHover: 'group-hover:bg-indigo-600',
@@ -6760,7 +6763,7 @@ function renderLandingPage(el) {
       icon: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z'
     },
     {
-      key: 'Spontaneous PMS', label: 'Spontaneous PMS', badge: spmsBadge,
+      key: 'Spontaneous PMS', label: 'Spontaneous Pharma', badge: spmsBadge,
       border: 'border-cyan-200/90 hover:border-cyan-400 focus:ring-cyan-500/30',
       iconWrap: 'bg-cyan-50 border-cyan-100 text-cyan-600 group-hover:bg-cyan-600 group-hover:text-white',
       btnHover: 'group-hover:bg-cyan-600',
