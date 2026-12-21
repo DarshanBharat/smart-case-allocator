@@ -1685,7 +1685,8 @@ const TRACKER_EXTRA_COLS = [
   'State Mapping',
   'Closure date',
   'Previous State Name',
-  'KPI Met Status (Yes/No)'
+  'KPI Met Status (Yes/No)',
+  'Priority Band'
 ];
 
 const ARGUS_STATE_MAP = {
@@ -1710,6 +1711,7 @@ const ARGUS_STATE_MAP = {
   'cc medical review standard': { stateMapping: 'MR pending', action: 'No action', workflow: null },
   'cc medical review bolus amdt': { stateMapping: 'MR pending', action: 'No action', workflow: null },
   'data entry reviewed standard': { stateMapping: 'DC pending', action: 'No action', workflow: null },
+  'data entry reviewed bolus amdt': { stateMapping: 'DC pending', action: 'No action', workflow: null },
   'indsr medical rev standard': { stateMapping: 'DC pending', action: 'No action', workflow: null },
   'intake amers': { stateMapping: 'Intake', action: 'No action', workflow: null },
   'intake apac': { stateMapping: 'Intake', action: 'No action', workflow: null },
@@ -3469,8 +3471,43 @@ function getAssignedCasesForAssoc(empId) {
   return state.rawCases.filter(c => { const mt = state.masterTracker[c.caseId]; return mt && mt.ownerId === empId && !mt.completed && !!getInScopeWorkflowForCase(c); }).map(c => {
     const mt = state.masterTracker[c.caseId];
     const ev = state.evaluatedCases.find(x => x.caseId === c.caseId) || evaluatePriority(c);
-    return { ...c, ...ev, mtWorkflow: mt?.workflow || 'Data Entry', mtStatus: mt?.acceptanceStatus || 'Assigned' };
+    return {
+      ...c,
+      ...ev,
+      mtWorkflow: mt?.workflow || 'Data Entry',
+      mtStatus: mt?.acceptanceStatus || 'Assigned',
+      mtAssignedAt: fmtRunDateTime(mt?.assignedAt || mt?.runAt || state.runTimestamp)
+    };
   }).sort((x, y) => (x.sortScore || 999) - (y.sortScore || 999));
+}
+
+function buildConsolidatedAssignedRow(a, c, email) {
+  return {
+    'Assigned Owner': a.name,
+    'Team Lead': a.teamLead || '',
+    'Email': email || '',
+    'Case ID': c.caseId,
+    'Workflow': c.mtWorkflow === 'QC' ? 'QC' : 'Data Entry',
+    'Priority': c.priority || '',
+    'Priority Reason': Array.isArray(c.triggers) ? c.triggers.join(', ') : '',
+    'State Mapping': c.stateMapping || mapArgusState(c.workflowState).stateMapping || '',
+    'ARGUS State': c.workflowState || '',
+    'Report Type': c.reportType || '',
+    'Initial/Followup': c.initialOrFollowup || '',
+    'Case Classification': c.clinicalClass || '',
+    'Study ID': c.studyId || '',
+    'Product': c.product || '',
+    'Country': c.country || '',
+    'Seriousness': c.seriousness || '',
+    'Is Fatal': c.fatal ? 'Yes' : 'No',
+    'Is SUSAR': c.susar ? 'Yes' : 'No',
+    'On Day': c.susarDay || 0,
+    'Due Risk': c.dueRiskLabel || '',
+    'Regulatory Due': c.regDueDate || '',
+    'KPI Due': c.kpiDueDate || '',
+    'Assigned Date & Time': c.mtAssignedAt || '',
+    'Acceptance Status': c.mtStatus || 'Assigned'
+  };
 }
 
 function buildAssociateEmailBody(a, cases, triggerLabel) {
@@ -3510,7 +3547,7 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
 
   const summaryRows = [];
   const personSheets = [];
-  const usedNames = new Set(['summary']);
+  const usedNames = new Set(['summary', 'all_allocations']);
   const allRows = [];
 
   for (const a of targetAssocs) {
@@ -3527,7 +3564,8 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
       'Total Cases': cases.length,
       'P1 Critical': p1,
       'P2 Medium': p2,
-      'P3 Standard': p3
+      'P3 Standard': p3,
+      'Assigned Case IDs': cases.map(c => `${c.caseId} (${c.priority})`).join(', ')
     });
     const pRows = cases.map(c => ({
       'Case ID': c.caseId,
@@ -3542,7 +3580,7 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
     }));
     const sheetName = sanitizeSheetName(a.name, usedNames);
     personSheets.push({ sheetName, assocName: a.name, rows: pRows });
-    pRows.forEach(r => allRows.push({ 'Assigned Owner': a.name, ...r }));
+    cases.forEach(c => allRows.push(buildConsolidatedAssignedRow(a, c, email)));
   }
 
   if (summaryRows.length > 1) {
@@ -3553,11 +3591,13 @@ function buildAllocationExcelForEmail(lead = 'ALL', singleEmpId = null) {
       'Total Cases': summaryRows.reduce((s, r) => s + r['Total Cases'], 0),
       'P1 Critical': summaryRows.reduce((s, r) => s + r['P1 Critical'], 0),
       'P2 Medium': summaryRows.reduce((s, r) => s + r['P2 Medium'], 0),
-      'P3 Standard': summaryRows.reduce((s, r) => s + r['P3 Standard'], 0)
+      'P3 Standard': summaryRows.reduce((s, r) => s + r['P3 Standard'], 0),
+      'Assigned Case IDs': ''
     });
   }
 
   const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(allRows.length ? allRows : [{ Info: 'No assigned cases' }]), 'All_Allocations');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows.length ? summaryRows : [{ Info: 'No assigned cases' }]), 'Summary');
   for (const ps of personSheets) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ps.rows), ps.sheetName);
@@ -3576,12 +3616,16 @@ function downloadAllLeadsSummaryExcel() {
   const domainPref = document.getElementById('emailDomainSelect')?.value || 'tcs';
   const leads = [...new Set(state.associates.map(a => a.teamLead))].filter(Boolean).sort();
   const wb = XLSX.utils.book_new();
-  const usedNames = new Set();
+  const usedNames = new Set(['all_allocations']);
+  const allAssignedRows = [];
+  const leadSheets = [];
 
   for (const lead of leads) {
     const members = state.associates.filter(a => a.teamLead === lead);
     const rows = members.map(a => {
       const cases = getAssignedCasesForAssoc(a.empId);
+      const email = getAssocEmail(a, domainPref);
+      cases.forEach(c => allAssignedRows.push(buildConsolidatedAssignedRow(a, c, email)));
       const cap = getProratedCapacity(a);
       const p1 = cases.filter(c => c.priority === 'P1').length;
       const p2 = cases.filter(c => c.priority === 'P2').length;
@@ -3590,7 +3634,7 @@ function downloadAllLeadsSummaryExcel() {
       return {
         'Associate Name': a.name,
         'Employee #': a.empId,
-        'Email': getAssocEmail(a, domainPref),
+        'Email': email,
         'Workflow': a.workflowCategory,
         'Certification': a.certStatus || '',
         'Status': a.unplannedLeave ? 'Unplanned Leave' : a.status,
@@ -3604,7 +3648,12 @@ function downloadAllLeadsSummaryExcel() {
       };
     });
     const sheetName = sanitizeSheetName(lead, usedNames);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Info: `No associates under ${lead}` }]), sheetName);
+    leadSheets.push({ sheetName, rows: rows.length ? rows : [{ Info: `No associates under ${lead}` }] });
+  }
+
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(allAssignedRows.length ? allAssignedRows : [{ Info: 'No assigned cases' }]), 'All_Allocations');
+  for (const ls of leadSheets) {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ls.rows), ls.sheetName);
   }
 
   if (!leads.length) {
@@ -3614,7 +3663,7 @@ function downloadAllLeadsSummaryExcel() {
   const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
   const fname = `Team_Lead_Allocation_${getTodayStr()}_${hhmm}.xlsx`;
   XLSX.writeFile(wb, fname);
-  showToast(`Downloaded ${fname} (${leads.length} Team Lead sheets)`, 'emerald');
+  showToast(`Downloaded ${fname} (All_Allocations + ${leads.length} Team Lead sheets)`, 'emerald');
 }
 
 function getLeadEmail(leadName, domainPref = 'tcs') {
@@ -3674,7 +3723,7 @@ function openEmailModal(leadName = 'ALL') {
   sel.innerHTML = `<option value="ALL">All Team Leads</option>` +
     leads.map(l => `<option value="${escHtml(l)}" ${l === leadName ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
   if (leadName && leadName !== 'ALL' && leads.includes(leadName)) sel.value = leadName;
-  state.emailPreviewSheet = 'Summary';
+  state.emailPreviewSheet = 'All_Allocations';
   refreshEmailTemplate();
   document.getElementById('emailModal').classList.remove('hidden');
 }
@@ -3692,17 +3741,19 @@ function refreshEmailExcelPreview() {
   const previewEl = document.getElementById('emailExcelPreview');
   if (!previewEl) return;
   const lead = document.getElementById('emailLeadSelect')?.value || 'ALL';
-  const { fname, summaryRows, personSheets } = buildAllocationExcelForEmail(lead);
-  const activeSheet = state.emailPreviewSheet || 'Summary';
+  const { fname, rows: allRows, summaryRows, personSheets } = buildAllocationExcelForEmail(lead);
+  const activeSheet = state.emailPreviewSheet || 'All_Allocations';
+  const isSummary = activeSheet === 'Summary';
   const activePerson = personSheets.find(p => p.sheetName === activeSheet);
-  const showSummary = !activePerson;
+  const isAllSheet = !isSummary && !activePerson;
 
   const tabsHtml = [
-    `<button type="button" onclick="setEmailPreviewSheet('Summary')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${showSummary ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}" title="Preview the Summary sheet of the allocation Excel workbook">Summary</button>`,
+    `<button type="button" onclick="setEmailPreviewSheet('All_Allocations')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${isAllSheet ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}" title="Preview the consolidated All_Allocations sheet containing all associates and cases">All_Allocations (${allRows.length})</button>`,
+    `<button type="button" onclick="setEmailPreviewSheet('Summary')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${isSummary ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}" title="Preview the Summary sheet of the allocation Excel workbook">Summary</button>`,
     ...personSheets.map(ps => `<button type="button" onclick="setEmailPreviewSheet('${escHtml(ps.sheetName.replace(/'/g, "\\'"))}')" class="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap ${activeSheet === ps.sheetName ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'}" title="Preview this sheet of the allocation Excel workbook">${escHtml(ps.sheetName)} (${ps.rows.length})</button>`)
   ].join('');
 
-  const tableHtml = showSummary ? `
+  const tableHtml = isSummary ? `
     <table class="w-full text-left text-[11px]">
       <thead class="bg-slate-50/70 sticky top-0 border-b border-slate-100 text-slate-500">
         <tr><th class="px-3 py-1.5">Associate</th><th class="px-3 py-1.5">Workflow</th><th class="px-3 py-1.5 text-right">Total</th><th class="px-3 py-1.5 text-right">P1</th><th class="px-3 py-1.5 text-right">P2</th><th class="px-3 py-1.5 text-right">P3</th></tr>
@@ -3716,6 +3767,22 @@ function refreshEmailExcelPreview() {
           <td class="px-3 py-1.5 text-right tabular-nums text-amber-700">${r['P2 Medium']}</td>
           <td class="px-3 py-1.5 text-right tabular-nums text-emerald-700">${r['P3 Standard']}</td>
         </tr>`).join('') || `<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">No assigned cases to preview.</td></tr>`}
+      </tbody>
+    </table>` : isAllSheet ? `
+    <table class="w-full text-left text-[11px]">
+      <thead class="bg-slate-50/70 sticky top-0 border-b border-slate-100 text-slate-500">
+        <tr><th class="px-3 py-1.5">Assigned Owner</th><th class="px-3 py-1.5">Case ID</th><th class="px-3 py-1.5">Workflow</th><th class="px-3 py-1.5">Priority</th><th class="px-3 py-1.5">Study ID</th><th class="px-3 py-1.5">Due Risk</th><th class="px-3 py-1.5">Reg Due</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        ${allRows.map(r => `<tr>
+          <td class="px-3 py-1.5 font-medium text-slate-800">${escHtml(r['Assigned Owner'])}</td>
+          <td class="px-3 py-1.5 font-mono text-slate-900">${escHtml(r['Case ID'])}</td>
+          <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Workflow'])}</td>
+          <td class="px-3 py-1.5">${escHtml(r['Priority'])}</td>
+          <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Study ID'] || '—')}</td>
+          <td class="px-3 py-1.5 text-slate-600">${escHtml(r['Due Risk'] || '—')}</td>
+          <td class="px-3 py-1.5 text-slate-600 tabular-nums">${escHtml(r['Regulatory Due'] || '—')}</td>
+        </tr>`).join('') || `<tr><td colspan="7" class="px-3 py-4 text-center text-slate-400">No assigned cases to preview.</td></tr>`}
       </tbody>
     </table>` : `
     <table class="w-full text-left text-[11px]">
@@ -3739,7 +3806,7 @@ function refreshEmailExcelPreview() {
       <div class="flex items-center gap-2 text-[11px]">
         <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">XLSX</span>
         <span class="font-medium text-slate-800">${escHtml(fname)}</span>
-        <span class="text-slate-400">• ${1 + personSheets.length} sheets (Summary + ${personSheets.length} people)</span>
+        <span class="text-slate-400">• ${2 + personSheets.length} sheets (All_Allocations + Summary + ${personSheets.length} people)</span>
       </div>
       <button type="button" onclick="downloadAllocationExcelOnly()" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-100 text-[11px] font-medium text-slate-700 shrink-0" title="Download the allocation Excel workbook without opening Outlook">Download Excel (.xlsx)</button>
     </div>
@@ -5081,9 +5148,17 @@ function downloadDemoWorklist() {
 
 function fmtRunDateTime(v) {
   if (!v) return '';
+  const p = n => String(n).padStart(2, '0');
+  const s = String(v).trim();
+  const num = Number(s);
+  if (s !== '' && !isNaN(num) && num > 20000 && num < 100000) {
+    const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+    if (!isNaN(d.getTime())) {
+      return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+    }
+  }
   const d = new Date(v);
   if (isNaN(d.getTime())) return String(v);
-  const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
@@ -5173,12 +5248,14 @@ function buildMasterTrackerExportRows() {
       : (closureDate ? (mt.kpiMetStatus || '') : '');
     const derivedMapping = isCompleted ? 'Closed'
       : (mt.stateMapping || (liveState ? liveMapped.stateMapping : (mt.workflow === 'QC' ? 'QC pending' : 'DE pending')));
+    const derivedPriority = ev.priority || (raw.caseId ? evaluatePriority(raw).priority : '');
     row['Assigned To'] = mt.ownerName || mt.ownerId || '';
     row['Assigned date & time'] = fmtRunDateTime(mt.assignedAt || mt.runAt || state.runTimestamp);
     row['State Mapping'] = derivedMapping;
     row['Closure date'] = closureDate;
     row['Previous State Name'] = mt.previousStateName || liveState || '';
     row['KPI Met Status (Yes/No)'] = kpiMet;
+    row['Priority Band'] = derivedPriority;
     entriesRows.push(row);
   }
 
@@ -5194,6 +5271,8 @@ function buildMasterTrackerExportRows() {
     const nonWfPass = evaluateStep2Filters(raw, 'Data Entry').checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
     if (!nonWfPass) continue;
     trackedIds.add(raw.caseId);
+    const ev = evalMap[raw.caseId] || {};
+    const derivedPriority = ev.priority || evaluatePriority(raw).priority || '';
     const row = {};
     if (raw.rawRowObj) {
       baseHeaders.forEach(h => { row[h] = formatWorklistCell(h, raw.rawRowObj[h]); });
@@ -5223,6 +5302,7 @@ function buildMasterTrackerExportRows() {
       row['Closure date'] = closureDate;
       row['Previous State Name'] = raw.previousStateName || raw.workflowState || '';
       row['KPI Met Status (Yes/No)'] = (closureDate && kpiDue) ? (closureDate <= kpiDue ? 'Yes' : 'No') : '';
+      row['Priority Band'] = derivedPriority;
     } else if (mapped.action === 'Assign') {
       row['Assigned To'] = '';
       row['Assigned date & time'] = '';
@@ -5230,13 +5310,15 @@ function buildMasterTrackerExportRows() {
       row['Closure date'] = '';
       row['Previous State Name'] = raw.previousStateName || raw.workflowState || '';
       row['KPI Met Status (Yes/No)'] = '';
+      row['Priority Band'] = derivedPriority;
     } else {
       row['Assigned To'] = '';
       row['Assigned date & time'] = '';
-      row['State Mapping'] = '';
+      row['State Mapping'] = mapped.stateMapping || '';
       row['Closure date'] = '';
-      row['Previous State Name'] = '';
+      row['Previous State Name'] = raw.previousStateName || raw.workflowState || '';
       row['KPI Met Status (Yes/No)'] = '';
+      row['Priority Band'] = derivedPriority;
     }
     extraRows.push(row);
   }
@@ -5587,7 +5669,7 @@ function getPodAssociates() {
 
 function downloadBlankMasterTrackerTemplate() {
   const wb = XLSX.utils.book_new();
-  const headers = ['Case Number', 'Initial/Followup', 'Priority', 'Country', 'Initial GSK Receipt Date', 'Initial Central Receipt Date', 'Aware Date', 'Latest FU GSK Receipt Date', 'Latest FU Central Receipt Date', 'Earliest Initial/FU GSK Receipt Date', 'Earliest Initial/FU Central Receipt Date', 'On Day from Initial/FU GSK Receipt Date', 'Latest WF Route Date', 'Due Soon', 'Due Soon Category', 'Amendment_followup_tracking_memo', 'Report Type', 'Study Number', 'Product Name', 'Generic Name', 'First Suspect Product Group ', 'Description Reported', 'Preferred Term', 'State Name', 'Is SUSAR', 'Is Serious', 'Is Fatal', 'Is Life Threatening', 'Is Causality', 'Assigned User Name', 'WorkList Type', 'Site Description', 'Reporter Type', 'Case Has ViiV Suspect', 'Intermediary', 'Owner Name', 'Comment Text', 'Attachment Classification', 'E2B Partner Type', 'E2B Date Imported', 'E2B Company Number Ref', 'E2B Authority Number Ref', 'Is Current Follow up Significant', 'Is Current Follow an amendment', 'Uncoded Product', 'Uncoded Event', 'Case Type Classification', 'Invalid case Flag', 'Regulatory Due Date Derived', 'KPI Due Date Derived', 'Timeline category', 'Seriousness type', 'Assigned To', 'Assigned date & time', 'State Mapping', 'Closure date', 'Previous State Name', 'KPI Met Status (Yes/No)'];
+  const headers = ['Case Number', 'Initial/Followup', 'Priority', 'Country', 'Initial GSK Receipt Date', 'Initial Central Receipt Date', 'Aware Date', 'Latest FU GSK Receipt Date', 'Latest FU Central Receipt Date', 'Earliest Initial/FU GSK Receipt Date', 'Earliest Initial/FU Central Receipt Date', 'On Day from Initial/FU GSK Receipt Date', 'Latest WF Route Date', 'Due Soon', 'Due Soon Category', 'Amendment_followup_tracking_memo', 'Report Type', 'Study Number', 'Product Name', 'Generic Name', 'First Suspect Product Group ', 'Description Reported', 'Preferred Term', 'State Name', 'Is SUSAR', 'Is Serious', 'Is Fatal', 'Is Life Threatening', 'Is Causality', 'Assigned User Name', 'WorkList Type', 'Site Description', 'Reporter Type', 'Case Has ViiV Suspect', 'Intermediary', 'Owner Name', 'Comment Text', 'Attachment Classification', 'E2B Partner Type', 'E2B Date Imported', 'E2B Company Number Ref', 'E2B Authority Number Ref', 'Is Current Follow up Significant', 'Is Current Follow an amendment', 'Uncoded Product', 'Uncoded Event', 'Case Type Classification', 'Invalid case Flag', 'Regulatory Due Date Derived', 'KPI Due Date Derived', 'Timeline category', 'Seriousness type', 'Assigned To', 'Assigned date & time', 'State Mapping', 'Closure date', 'Previous State Name', 'KPI Met Status (Yes/No)', 'Priority Band'];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([headers]), 'Master_Tracker');
   XLSX.writeFile(wb, 'Master_Tracker_Template.xlsx');
   showToast('Downloaded Master_Tracker_Template.xlsx', 'emerald');
