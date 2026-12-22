@@ -115,6 +115,11 @@
               <span class="hidden md:inline">Master Tracker</span>
             </button>
 
+            <button id="btnNavDownloadTaggedWorklist" onclick="exportTaggedWorklistWorkbook()" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-800 font-medium transition whitespace-nowrap shrink-0" title="Download the full ARGUS Worklist with every row tagged with its matched Case Type">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span class="hidden md:inline">Tagged Worklist</span>
+            </button>
+
             <button id="btnRunEngine" onclick="runAssignmentEngine()" disabled class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-medium transition whitespace-nowrap shrink-0" title="Run the allocation engine now to reconcile the worklist and assign unassigned cases">
               Run
             </button>
@@ -1172,6 +1177,7 @@ function saveSession() {
     masterFileName: state.masterFileName,
     worklistFileName: state.worklistFileName,
     worklistHeaders: state.worklistHeaders || [],
+    rawWorklistGrid: state.rawWorklistGrid || null,
     trackerFileName: state.trackerFileName,
     shortReportingFileName: state.shortReportingFileName,
     shortReportingMap: state.shortReportingMap,
@@ -1213,6 +1219,7 @@ async function restoreSession() {
     state.masterFileName = p.masterFileName || '';
     state.worklistFileName = p.worklistFileName || '';
     state.worklistHeaders = p.worklistHeaders || [];
+    state.rawWorklistGrid = p.rawWorklistGrid || null;
     state.trackerFileName = p.trackerFileName || '';
     state.shortReportingFileName = p.shortReportingFileName || '';
     state.shortReportingMap = p.shortReportingMap || {};
@@ -5342,6 +5349,102 @@ function exportMasterTrackerWorkbook() {
   showToast(`Downloaded ${fname} (${rows.length} cases)`, 'emerald');
 }
 
+const CASE_TYPE_PRIORITY_ORDER = [
+  'Literature',
+  'ViiV Clinical Trial',
+  'Spontaneous ViiV',
+  'Clinical Trial',
+  'Vaccine',
+  'E2B',
+  'Spontaneous PMS'
+];
+
+function classifyCaseTypeForWorklistRow(c) {
+  if (!c) return 'Unmatched';
+  for (const sKey of CASE_TYPE_PRIORITY_ORDER) {
+    if (!DEFAULT_STREAM_RULES[sKey]) continue;
+    const res = evaluateStep2Filters(c, 'Data Entry', sKey);
+    const matches = res.checks.filter(ch => ch.step !== '2.4').every(ch => ch.pass);
+    if (matches) return getStreamDisplayName(sKey);
+  }
+  return 'Unmatched';
+}
+
+function exportTaggedWorklistWorkbook() {
+  if (!hasWorklist()) { showToast('Upload an ARGUS Worklist first.', 'amber'); return; }
+  const isDateHeader = h => /(date|due soon)$/i.test(String(h || '').trim()) || (/date/i.test(String(h || '')) && !/(category|on day|days|count|flag)/i.test(String(h || '')));
+  const fmtCell = (h, val) => {
+    if (val === undefined || val === null || val === '') return '';
+    if (isDateHeader(h)) {
+      const iso = excelSerialToISO(val);
+      if (iso) return iso;
+    }
+    return val;
+  };
+
+  const outRows = [];
+  let matchedCount = 0;
+  let unmatchedCount = 0;
+
+  const grid = state.rawWorklistGrid;
+  if (Array.isArray(grid) && grid.length > 1) {
+    const origHeaders = (grid[0] || []).map((h, idx) => String(h || '').trim() || `Column_${idx + 1}`);
+    const caseIdIdx = (state.worklistMapping && state.worklistMapping.caseId !== undefined) ? state.worklistMapping.caseId : 0;
+    const parsedByIdx = [];
+    const parsedMap = {};
+    state.rawCases.forEach(rc => {
+      parsedByIdx.push(rc);
+      if (rc.caseId && !parsedMap[rc.caseId]) parsedMap[rc.caseId] = rc;
+    });
+    let pCursor = 0;
+    for (let i = 1; i < grid.length; i++) {
+      const r = grid[i];
+      if (!r || !r.length) continue;
+      const cid = cleanStr(r[caseIdIdx]);
+      if (!cid) continue;
+      let cObj = (pCursor < parsedByIdx.length && parsedByIdx[pCursor]?.caseId === cid)
+        ? parsedByIdx[pCursor++]
+        : parsedMap[cid];
+      const caseType = classifyCaseTypeForWorklistRow(cObj);
+      if (caseType === 'Unmatched') unmatchedCount++; else matchedCount++;
+      const row = {};
+      origHeaders.forEach((hName, cIdx) => { row[hName] = fmtCell(hName, r[cIdx]); });
+      row['Case Type'] = caseType;
+      outRows.push(row);
+    }
+  } else {
+    const baseHeaders = (state.worklistHeaders && state.worklistHeaders.length) ? state.worklistHeaders : null;
+    for (const rc of state.rawCases) {
+      const caseType = classifyCaseTypeForWorklistRow(rc);
+      if (caseType === 'Unmatched') unmatchedCount++; else matchedCount++;
+      const row = {};
+      if (rc.rawRowObj && baseHeaders) {
+        baseHeaders.forEach(h => { row[h] = fmtCell(h, rc.rawRowObj[h]); });
+      } else {
+        row['Case Number'] = rc.caseId;
+        row['Initial/Followup'] = rc.initialOrFollowup || '';
+        row['Report Type'] = rc.reportType || '';
+        row['Study Number'] = rc.studyId || '';
+        row['Product Name'] = rc.productName || rc.product || '';
+        row['State Name'] = rc.workflowState || '';
+        row['Case Type Classification'] = rc.clinicalClass || '';
+        row['E2B Partner Type'] = rc.e2bPartner || '';
+      }
+      row['Case Type'] = caseType;
+      outRows.push(row);
+    }
+  }
+
+  if (!outRows.length) { showToast('No worklist rows found to export.', 'amber'); return; }
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(outRows), 'Worklist');
+  const fname = `Tagged_Worklist_${getTodayStr()}_${hhmm}.xlsx`;
+  XLSX.writeFile(wb, fname);
+  showToast(`Downloaded ${fname} (${outRows.length} rows • ${matchedCount} matched • ${unmatchedCount} unmatched)`, 'emerald');
+}
+
 function exportFullWorkbook() {
   if (!hasMaster() && !hasWorklist()) { showToast('Upload Excel data first.', 'amber'); return; }
   const wb = XLSX.utils.book_new();
@@ -6665,6 +6768,7 @@ function updateSourceIndicators() {
   const hasAny = hasMaster() || hasWorklist() || hasTracker();
   document.getElementById('btnDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
   document.getElementById('btnNavDownloadTracker')?.classList.toggle('hidden', trackerCount === 0);
+  document.getElementById('btnNavDownloadTaggedWorklist')?.classList.toggle('hidden', !hasWorklist());
   document.getElementById('btnRunEngine').disabled = !(hasMaster() && hasWorklist() && hasTracker());
   document.getElementById('btnSidebarExport')?.classList.toggle('hidden', !hasAny);
   const pb = document.getElementById('partialUploadBanner');
