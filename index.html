@@ -1536,7 +1536,7 @@ function ingestWorklistFromGrid(rows, mapping, fileName, sheetName) {
       kpiDueDate: excelSerialToISO(get(r, 'kpiDueDate')),
       seriousness,
       fatal: fatalFlag,
-      susar: toBool(get(r, 'susar')),
+      susar: (() => { const sv = cleanStr(get(r, 'susar')); return sv === '' ? true : toBool(sv); })(),
       susarDay: parseInt(get(r, 'susarDay'), 10) || 0,
       followUpPending: toBool(get(r, 'followUpPending')),
       sponsorPriority: toBool(get(r, 'sponsorPriority')),
@@ -1801,6 +1801,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
   const iRunAt = findColExactThenInc(['run date & time', 'run date'], -1);
   const iPrevOwner = findColExactThenInc(['previous owner', 'de owner'], -1);
   const iTs = findColExactThenInc(['assigned date & time', 'assigned date and time', 'assigned at', 'timestamp'], 4);
+  const iPrioBand = hdr.findIndex(h => h === 'priority band' || h === 'priority_band');
 
   const extraSet = new Set(TRACKER_EXTRA_COLS.map(x => x.toLowerCase()));
   const baseHeaders = origHdr.filter(h => !extraSet.has(h.toLowerCase()));
@@ -1830,6 +1831,8 @@ function parseMasterTrackerSheet(sheet, fileName) {
     const wfHint = `${stateMappingRaw} ${prevStStr} ${argusStStr}`.toLowerCase();
     const wfCat = (wfHint.includes('qc') || wfHint.includes('quality')) ? 'QC' : 'Data Entry';
     const accStatus = (iStatus >= 0 ? cleanStr(r[iStatus]) : '') || 'Tracked';
+    const rawPrioBand = iPrioBand >= 0 ? cleanStr(r[iPrioBand]).toUpperCase() : '';
+    const prioBandNorm = ['P1', 'P2', 'P3'].includes(rawPrioBand) ? rawPrioBand : '';
     const worklistRowObj = {};
     origHdr.forEach((hName, cIdx) => {
       if (!extraSet.has(hName.toLowerCase())) worklistRowObj[hName] = r[cIdx] !== undefined ? r[cIdx] : '';
@@ -1853,6 +1856,7 @@ function parseMasterTrackerSheet(sheet, fileName) {
       closureDate,
       kpiDueDate: iKpiDue >= 0 ? excelSerialToISO(r[iKpiDue]) : '',
       kpiMetStatus: iKpiMet >= 0 ? cleanStr(r[iKpiMet]) : '',
+      priorityBand: prioBandNorm,
       runId: iRunId >= 0 ? cleanStr(r[iRunId]) : '',
       runTrigger: iRunTrigger >= 0 ? cleanStr(r[iRunTrigger]) : '',
       runAt: iRunAt >= 0 ? cleanStr(r[iRunAt]) : '',
@@ -2906,6 +2910,12 @@ function runAssignmentEngine() {
         if (mapped.stateMapping !== 'Intake' && mapped.stateMapping !== 'Invalid') {
         const pRes = evaluatePriority(raw);
         const mtOther = state.masterTracker[raw.caseId];
+        if (mtOther?.priorityBand === 'P1' && pRes.priority !== 'P1') {
+          pRes.priority = 'P1';
+          pRes.triggers = ['Prior P1 (Retained)', ...(pRes.triggers || [])];
+        } else if (mtOther && pRes.priority === 'P1') {
+          mtOther.priorityBand = 'P1';
+        }
         otherStateList.push({
           ...raw,
           workflowCategory: mapped.stateMapping || raw.workflowState || 'Other',
@@ -3255,9 +3265,9 @@ function runAssignmentEngine() {
       regDueDate: excelSerialToISO(getSrc(/regulatory due date/i)) || '',
       kpiDueDate: mt.kpiDueDate || excelSerialToISO(getSrc(/kpi due date/i)) || '',
       seriousness: getSrc(/is serious|seriousness/i),
-      priority: 'P3',
-      sortScore: 99999,
-      triggers: [],
+      priority: mt.priorityBand || 'P3',
+      sortScore: mt.priorityBand === 'P1' ? 0 : 99999,
+      triggers: mt.priorityBand === 'P1' ? ['Prior P1 (Retained)'] : [],
       weight: 0,
       alreadyAssigned: false,
       currentOwnerId: mt.ownerId || '',
@@ -5260,7 +5270,9 @@ function buildMasterTrackerExportRows() {
       : (closureDate ? (mt.kpiMetStatus || '') : '');
     const derivedMapping = isCompleted ? 'Closed'
       : (mt.stateMapping || (liveState ? liveMapped.stateMapping : (mt.workflow === 'QC' ? 'QC pending' : 'DE pending')));
-    const derivedPriority = ev.priority || (raw.caseId ? evaluatePriority(raw).priority : '');
+    const calcPriority = ev.priority || (raw.caseId ? evaluatePriority(raw).priority : '');
+    const derivedPriority = (mt.priorityBand === 'P1' || calcPriority === 'P1') ? 'P1' : (calcPriority || mt.priorityBand || '');
+    if (derivedPriority === 'P1') mt.priorityBand = 'P1';
     row['Assigned To'] = mt.ownerName || mt.ownerId || '';
     row['Assigned date & time'] = fmtRunDateTime(mt.assignedAt || mt.runAt || state.runTimestamp);
     row['State Mapping'] = derivedMapping;
