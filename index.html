@@ -3510,6 +3510,11 @@ function buildConsolidatedAssignedRow(a, c, email) {
   };
 }
 
+function getEmailTeamSignature(sKey = getActiveStreamKey()) {
+  const name = getStreamDisplayName(sKey).replace(/\s+Cases$/i, '');
+  return `${name} PV Team`;
+}
+
 function buildAssociateEmailBody(a, cases, triggerLabel) {
   const firstName = (a.name || 'Team').replace(/^(Ms\.|Mr\.|Mrs\.|Dr\.)\s*/i, '').split(' ')[0];
   const lines = [
@@ -3522,7 +3527,7 @@ function buildAssociateEmailBody(a, cases, triggerLabel) {
     `Kindly review and accept your assigned cases in ARGUS at the earliest, prioritizing P1 (Red) and P2 (Amber) cases first.`,
     ``,
     `Best regards,`,
-    `Clinical Trial PV Team`
+    getEmailTeamSignature()
   ];
   return lines.join('\n');
 }
@@ -3688,7 +3693,7 @@ function openSingleLeadOutlook(leadName) {
     `Kindly review and share/cascade with your associates so P1 (Red) and P2 (Amber) cases are prioritized in ARGUS.`,
     ``,
     `Best regards,`,
-    `Clinical Trial PV Team`
+    getEmailTeamSignature()
   ].join('\n');
   triggerMailtoUrl(leadEmail, '', `Case Allocation — ${getTodayStr()} (${trigger})`, body);
 }
@@ -3874,7 +3879,7 @@ function refreshEmailTemplate() {
     `Please reach out if you have any questions or concerns.`,
     ``,
     `Best regards,`,
-    `Clinical Trial PV Team`
+    getEmailTeamSignature()
   ].join('\n');
 
   state.emailPreviewSheet = 'Summary';
