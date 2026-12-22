@@ -2106,7 +2106,7 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
       if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1b Excluded Report Type: "${rt || 'blank'}"`; }
     }
 
-    const prod = (c.productGroup || c.product || '').trim();
+    const prod = (c.productGroup || '').trim();
     const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
     const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
     const prodExcl = c.viivFlag || (exclP.length > 0 && matchesKeywordList(prod, exclP));
@@ -2165,7 +2165,7 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
     checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
     if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
 
-    const prod = (c.productGroup || c.product || '').trim();
+    const prod = (c.productGroup || '').trim();
     const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
     const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
     const prodExcl = c.viivFlag || (exclP.length > 0 && matchesKeywordList(prod, exclP));
@@ -2218,7 +2218,7 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
     checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
     if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
 
-    const prod = (c.productGroup || c.product || '').trim();
+    const prod = (c.productGroup || '').trim();
     const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
     const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
     const prodExcl = exclP.length > 0 && matchesKeywordList(prod, exclP);
@@ -2269,7 +2269,7 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
     checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
     if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
 
-    const prod = (c.productGroup || c.product || '').trim();
+    const prod = (c.productGroup || '').trim();
     const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
     const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
     const prodExcl = c.viivFlag || (exclP.length > 0 && matchesKeywordList(prod, exclP));
@@ -2395,7 +2395,7 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
     checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
     if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
 
-    const prod = (c.productGroup || c.product || '').trim();
+    const prod = (c.productGroup || '').trim();
     const exclP = Array.isArray(r.exclProducts) ? r.exclProducts : [];
     const isViivProd = !!(c.viivFlag || c.viivSuspectFlag || prod.toLowerCase().includes('viiv'));
     const prodExcl = !isViivProd && exclP.length > 0 && matchesKeywordList(prod, exclP);
@@ -2451,7 +2451,7 @@ function evaluateStep2Filters(c, targetWorkflow, streamKey = getActiveStreamKey(
   checks.push({ step: '2.1', field: 'Report Type (Col Q)', value: rt || '(blank)', pass: rtPass, rule: `Include: ${r.reportTypes.join(', ')}` });
   if (!rtPass && inScope) { inScope = false; firstExclusionReason = `2.1 Excluded Report Type: "${rt || 'blank'}"`; }
 
-  const prod = (c.productGroup || c.product || '').trim();
+  const prod = (c.productGroup || '').trim();
   const inclP = Array.isArray(r.inclProducts) ? r.inclProducts : [];
   const prodIncl = !inclP.length || prod === '' || matchesKeywordList(prod, inclP);
   const prodPass = prodIncl && !c.viivFlag && !r.exclProducts.some(kw => kw && prod.toLowerCase().includes(kw.toLowerCase()));
